@@ -9,7 +9,7 @@ Static adds a fixed far-channel EQ alongside Stanza and the original modes. Spec
 | Phase | Status | Exit criteria and next work |
 |---|---|---|
 | 0 · Research | Initial review complete | Source inspections, scientific limits, licenses, measurements and routing alternatives recorded. Architecture B remains provisional. |
-| 1 · DSP prototype | Implemented and tested on Windows x64 | Offline demo, WAV input/output, Win32 test player, WASAPI, selectable ear, five modes, optional finite-source RMS matching, automatic tests and benchmark. Physical listening and quality validation pending. |
+| 1 · DSP prototype | Implemented and tested on Windows x64 | Offline demo, WAV input/output, Win32 test player, WASAPI, selectable ear, seven modes including software CROS and Hybrid Stereo, optional finite-source RMS matching, automatic tests and benchmark. Physical listening and quality validation pending. |
 | 2 · Perceptual lab | Planned | Blind trials, independent randomization and level controls, 360° motion, varied and unseen stimuli, calibration, A/B statistics, history, CSV/JSON. Add accessible themed dashboard and settings. |
 | 3 · Advanced DSP | Band analysis implemented for two modes | Evaluate lag/phase, onset and speech estimates, individualized spectral parameters, licensed single-receiver SOFA/HRIR, FIR tests, temporal effects, true-peak measurement and user profiles. |
 | 4 · System integration | Blocked by validation gate | Confirm product architecture after DSP and perceptual testing. Prototype supported routing in isolation. Add multichannel input, device manager, recovery and drift control. No driver implementation started. |

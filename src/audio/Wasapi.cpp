@@ -161,12 +161,15 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
     Engine engine(in.rate, settings);
     LiveQueue queue(in.rate);
     std::vector<Frame> scratch(out.capacity);
+    auto* monitorStats = control->monitor;
+    if (monitorStats) monitorStats->output = target.name;
     AudioPriority priority;
     BYTE* initial = nullptr;
     check(out.sink->GetBuffer(out.capacity, &initial));
     check(out.sink->ReleaseBuffer(out.capacity, AUDCLNT_BUFFERFLAGS_SILENT));
     check(in.client->Start());
     check(out.client->Start());
+    if (monitorStats) monitorStats->begin(in.rate, out.capacity, out.channels, priority.task != nullptr);
     state->store(LiveState::waiting);
     unsigned hold = 0;
     unsigned fade = in.rate / 100;
@@ -176,6 +179,7 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
         UINT32 padding = 0;
         check(out.client->GetCurrentPadding(&padding));
         const bool stop = control->apply(engine, settings.intensity) == Request::stop;
+        if (monitorStats && !padding && !stop) ++monitorStats->emptyEvents;
         if (stop && !fade) {
             if (!padding) break;
             continue;
@@ -189,11 +193,12 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
         if (stop) fade -= count;
         hold = hold > count ? hold - count : 0;
         for (auto f : frames)
-            if (std::abs(f.left + f.right) > 1e-6f) { hold = in.rate / 2; break; }
+            if (std::abs(f.left) > 1e-6f || std::abs(f.right) > 1e-6f) { hold = in.rate / 2; break; }
         BYTE* dest = nullptr;
         check(out.sink->GetBuffer(count, &dest));
         writeFront(frames, reinterpret_cast<float*>(dest), out.channels);
         check(out.sink->ReleaseBuffer(count, 0));
+        if (monitorStats) monitorStats->report(engine.analysis(), count);
         state->store(hold ? LiveState::signal : LiveState::waiting);
     }
     check(out.client->Stop());
@@ -236,7 +241,13 @@ void checkRoute(const Endpoint& source, const Endpoint& target) {
 PlaybackStats play(const Clip& clip, Settings settings, const PlaybackControl& control) {
     Apartment apartment;
     auto devices = enumerator();
-    Output out(defaultOutput(devices).Get(), clip.rate);
+    auto device = defaultOutput(devices);
+    Output out(device.Get(), clip.rate);
+    auto* monitor = control.monitor;
+    if (monitor) {
+        try { monitor->output = describe(device.Get()).name; }
+        catch (const std::runtime_error&) { monitor->output = L"Uscita predefinita"; }
+    }
     auto& [event, client, sink, capacity, channels] = out;
     std::vector<Frame> scratch(capacity);
     Engine engine(clip.rate, settings);
@@ -254,17 +265,22 @@ PlaybackStats play(const Clip& clip, Settings settings, const PlaybackControl& c
         check(sink->GetBuffer(count, &dest));
         writeFront(std::span(scratch).first(count), reinterpret_cast<float*>(dest), channels);
         check(sink->ReleaseBuffer(count, 0));
+        if (monitor) monitor->report(engine.analysis(), count);
         cursor += count;
     };
     submit(capacity);
     check(client->Start());
+    if (monitor) monitor->begin(clip.rate, capacity, channels, stats.mmcss);
     for (;;) {
         if (WaitForSingleObject(event.get(), 2000) != WAIT_OBJECT_0)
             throw std::runtime_error("Il dispositivo non risponde. Riproduzione interrotta.");
         UINT32 padding = 0;
         check(client->GetCurrentPadding(&padding));
         if (cursor == end && !padding) break;
-        if (!padding && cursor < end) ++stats.emptyEvents;
+        if (!padding && cursor < end) {
+            ++stats.emptyEvents;
+            if (monitor) monitor->emptyEvents.store(stats.emptyEvents, std::memory_order_relaxed);
+        }
         submit(capacity - padding);
     }
     check(client->Stop());

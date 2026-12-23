@@ -2,37 +2,93 @@
 #include <windows.h>
 #include "Controls.h"
 
-ID_PLAYER DIALOGEX 0, 0, 370, 372
-STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "MonoSpace 0.3  ·  Audio dal vivo e WAV"
+#define NAV WS_GROUP | WS_TABSTOP
+#define LINE SS_NOPREFIX | SS_ENDELLIPSIS
+
+ID_PLAYER DIALOGEX 0, 0, 472, 304
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN
+CAPTION "MonoSpace  ·  JACKMODE"
 FONT 10, "Segoe UI"
 BEGIN
-    LTEXT           "Cuffie predefinite", -1, 14, 10, 90, 12
-    LTEXT           "", ID_HEADPHONES, 105, 10, 250, 22
-    GROUPBOX        "Audio dal vivo  ·  sperimentale", -1, 11, 33, 348, 112
-    LTEXT           "Nel mixer assegna Spotify a un'uscita stereo separata e fisicamente silenziosa. Scegli la stessa uscita qui sotto.", -1, 21, 48, 325, 25
-    COMBOBOX        ID_ROUTE, 21, 77, 246, 95, CBS_DROPDOWNLIST | WS_GROUP | WS_VSCROLL | WS_TABSTOP
-    PUSHBUTTON      "Aggior&na", ID_REFRESH, 272, 76, 77, 18
-    PUSHBUTTON      "Apri &mixer Windows", ID_MIXER, 21, 108, 120, 23
-    DEFPUSHBUTTON   "&Attiva elaborazione", ID_LIVE, 151, 108, 198, 23
-    GROUPBOX        "Orecchio di ascolto", -1, 11, 151, 167, 40
-    AUTORADIOBUTTON "&Sinistro", ID_LEFT, 21, 168, 71, 13, WS_GROUP | WS_TABSTOP
-    AUTORADIOBUTTON "D&estro", ID_RIGHT, 100, 168, 68, 13
-    LTEXT           "&Volume di MonoSpace", -1, 193, 153, 158, 12
-    COMBOBOX        ID_GAIN, 193, 168, 166, 90, CBS_DROPDOWNLIST | WS_GROUP | WS_VSCROLL | WS_TABSTOP
-    GROUPBOX        "Modalità  ·  modificabile durante l'ascolto", -1, 11, 197, 348, 57
-    AUTORADIOBUTTON "&1  Reference Mono", ID_REF, 21, 214, 104, 13, WS_GROUP | WS_TABSTOP
-    AUTORADIOBUTTON "&2  Spectral Encoding", ID_SPECTRAL, 132, 214, 114, 13
-    AUTORADIOBUTTON "&3  Head Shadow", ID_SHADOW, 253, 214, 97, 13
-    AUTORADIOBUTTON "&4  Stanza", ID_ROOM, 21, 232, 104, 13
-    AUTORADIOBUTTON "&5  Static", ID_STATIC_EQ, 132, 232, 114, 13
-    GROUPBOX        "Prova locale", -1, 11, 260, 348, 62
-    EDITTEXT        ID_SOURCE, 21, 275, 192, 16, ES_READONLY | ES_AUTOHSCROLL
-    PUSHBUTTON      "Apri &WAV…", ID_OPEN, 218, 274, 68, 18
-    PUSHBUTTON      "&Demo", ID_DEMO, 290, 274, 59, 18
-    AUTOCHECKBOX    "&Pareggia RMS (solo demo e WAV)", ID_MATCH, 21, 299, 186, 13, WS_GROUP | WS_TABSTOP
-    PUSHBUTTON      "&Riproduci prova", ID_PLAY, 218, 296, 131, 18
-    LTEXT           "Elaborazione disattivata", ID_STATUS, 14, 331, 210, 35
-    PUSHBUTTON      "&Ferma", ID_STOP, 230, 333, 60, 22
-    PUSHBUTTON      "Chiudi", IDCANCEL, 295, 333, 63, 22
+    PUSHBUTTON      "&Controlli", ID_CONTROLS, 144, 0, 72, 36
+    PUSHBUTTON      "&Hybrid", ID_HYBRID_TAB, 216, 0, 60, 36
+    PUSHBUTTON      "Sta&to", ID_STATE, 276, 0, 60, 36
+    PUSHBUTTON      "De&bug", ID_DEBUG, 336, 0, 62, 36
+    PUSHBUTTON      "&Log", ID_LOG, 398, 0, 60, 36
+    LTEXT           "", ID_HEADPHONES, 59, 45, 277, 13, LINE
+    LTEXT           "", ID_BADGE, 342, 42, 116, 18, SS_OWNERDRAW
+    LTEXT           "Audio dal vivo", ID_LIVE_TITLE, 27, 73, 220, 15
+    LTEXT           "Nel mixer assegna l’app a un’uscita stereo fisicamente silenziosa e selezionala qui.", ID_LIVE_HINT, 27, 91, 222, 26
+    COMBOBOX        ID_ROUTE, 27, 119, 152, 100, CBS_DROPDOWNLIST | NAV | WS_VSCROLL
+    PUSHBUTTON      "Aggior&na", ID_REFRESH, 185, 118, 64, 18
+    PUSHBUTTON      "Apri &mixer Windows", ID_MIXER, 27, 142, 100, 21
+    PUSHBUTTON      "&Attiva elaborazione", ID_LIVE, 133, 142, 116, 21
+    LTEXT           "Prova locale", ID_LOCAL_TITLE, 27, 190, 218, 15
+    LTEXT           "", ID_SOURCE, 27, 210, 100, 13, LINE
+    PUSHBUTTON      "Apri &WAV…", ID_OPEN, 133, 207, 63, 18, WS_GROUP
+    PUSHBUTTON      "&Demo", ID_DEMO, 201, 207, 48, 18
+    AUTOCHECKBOX    "&Pareggia RMS", ID_MATCH, 27, 236, 100, 14, NAV
+    PUSHBUTTON      "&Riproduci prova", ID_PLAY, 133, 232, 116, 21
+    LTEXT           "Orecchio del mix", ID_EAR_TITLE, 286, 74, 97, 13
+    AUTORADIOBUTTON "&Sinistro", ID_LEFT, 286, 90, 47, 19, NAV
+    AUTORADIOBUTTON "D&estro", ID_RIGHT, 335, 90, 43, 19
+    LTEXT           "&Volume", ID_GAIN_TITLE, 389, 74, 56, 13, WS_GROUP
+    COMBOBOX        ID_GAIN, 389, 91, 56, 100, CBS_DROPDOWNLIST | NAV | WS_VSCROLL
+    LTEXT           "Modalità", ID_MODE_TITLE, 286, 113, 159, 15
+    AUTORADIOBUTTON "&1   Reference Mono", ID_REF, 286, 129, 159, 15, NAV
+    AUTORADIOBUTTON "&2   Spectral Encoding", ID_SPECTRAL, 286, 144, 159, 15
+    AUTORADIOBUTTON "&3   Head Shadow", ID_SHADOW, 286, 159, 159, 15
+    AUTORADIOBUTTON "&4   Stanza", ID_ROOM, 286, 174, 159, 15
+    AUTORADIOBUTTON "&5   Static", ID_STATIC_EQ, 286, 189, 159, 15
+    AUTORADIOBUTTON "&6   CROS", ID_CROS, 286, 204, 159, 15
+    AUTORADIOBUTTON "&7   Hybrid Stereo", ID_HYBRID, 286, 219, 159, 15
+    LTEXT           "", ID_MODE_HINT, 286, 237, 160, 24, WS_GROUP
+    LTEXT           "", ID_MIX_TITLE, 27, 76, 192, 16
+    LTEXT           "Riceve entrambi i canali con il bilanciamento dinamico CROS.", ID_MIX_HINT, 27, 97, 192, 28
+    LTEXT           "Volume del mix", ID_MIX_LEVEL_LABEL, 27, 138, 119, 14
+    COMBOBOX        ID_MIX_LEVEL, 149, 134, 70, 105, CBS_DROPDOWNLIST | NAV | WS_VSCROLL
+    LTEXT           "Riduzione acuti", ID_MIX_CUT_LABEL, 27, 168, 119, 14
+    COMBOBOX        ID_MIX_CUT, 149, 164, 70, 105, CBS_DROPDOWNLIST | NAV | WS_VSCROLL
+    LTEXT           "", ID_DIRECT_TITLE, 253, 76, 192, 16
+    LTEXT           "Riceve solo il proprio canale originale, senza il mix CROS.", ID_DIRECT_HINT, 253, 97, 192, 28
+    LTEXT           "Volume diretto", ID_DIRECT_LEVEL_LABEL, 253, 138, 119, 14
+    COMBOBOX        ID_DIRECT_LEVEL, 375, 134, 70, 105, CBS_DROPDOWNLIST | NAV | WS_VSCROLL
+    LTEXT           "Riduzione acuti", ID_DIRECT_CUT_LABEL, 253, 168, 119, 14
+    COMBOBOX        ID_DIRECT_CUT, 375, 164, 70, 105, CBS_DROPDOWNLIST | NAV | WS_VSCROLL
+    LTEXT           "", ID_HYBRID_NOTE, 27, 217, 236, 36
+    PUSHBUTTON      "Ripristina", ID_HYBRID_RESET, 267, 222, 68, 21, WS_GROUP
+    PUSHBUTTON      "Usa Hybrid Stereo", ID_USE_HYBRID, 341, 222, 104, 21
+    LTEXT           "", ID_DETAILS+0, 27, 75, 192, 16, LINE
+    LTEXT           "", ID_DETAILS+1, 27, 99, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+2, 27, 111, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+3, 27, 131, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+4, 27, 143, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+5, 27, 163, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+6, 27, 175, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+7, 27, 195, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+8, 27, 207, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+9, 27, 227, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+10, 27, 239, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+11, 253, 75, 192, 16, LINE
+    LTEXT           "", ID_DETAILS+12, 253, 99, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+13, 253, 111, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+14, 253, 131, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+15, 253, 143, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+16, 253, 163, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+17, 253, 175, 82, 13, LINE
+    LTEXT           "", ID_DETAILS+18, 253, 195, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+19, 253, 207, 82, 13, LINE
+    LTEXT           "", ID_DETAILS+20, 253, 227, 192, 13, LINE
+    LTEXT           "", ID_DETAILS+21, 253, 239, 82, 13, LINE
+    LTEXT           "", ID_CORRELATION, 336, 175, 109, 10, SS_OWNERDRAW
+    LTEXT           "", ID_DOMINANCE, 336, 207, 109, 10, SS_OWNERDRAW
+    LTEXT           "", ID_RESCUE, 336, 239, 109, 10, SS_OWNERDRAW
+    LTEXT           "Registro eventi", ID_LOG_TITLE, 27, 76, 120, 15
+    LTEXT           "", ID_LOG_COUNT, 148, 77, 146, 14
+    PUSHBUTTON      "Copia tutto", ID_COPY, 301, 72, 74, 20, WS_GROUP
+    PUSHBUTTON      "Svuota", ID_CLEAR, 381, 72, 64, 20
+    EDITTEXT        ID_HISTORY, 27, 100, 418, 153, ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP | NOT WS_BORDER
+    LTEXT           "", ID_STATUS, 16, 275, 295, 27, SS_NOPREFIX | WS_GROUP
+    PUSHBUTTON      "&Ferma", ID_STOP, 320, 275, 66, 21
+    PUSHBUTTON      "Chiudi", IDCANCEL, 392, 275, 66, 21
 END

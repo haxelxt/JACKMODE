@@ -126,7 +126,9 @@ void routing(unsigned rate) {
             Engine engine(rate, {ear, mode});
             engine.process(frames);
             CHECK(rms(frames) > .04);
-            for (auto f : frames) CHECK((ear == Ear::left ? f.right : f.left) == 0);
+            const bool directInput = ear == Ear::left ? l == 0 : l != 0;
+            if (mode != Mode::hybrid || !directInput)
+                for (auto f : frames) CHECK((ear == Ear::left ? f.right : f.left) == 0);
             for (unsigned channels : {2u, 6u, 8u}) {
                 std::vector<float> output(frames.size() * channels, 1);
                 writeFront(frames, output.data(), channels);
@@ -145,6 +147,12 @@ void cancellation(unsigned rate) {
         engine.process(inverted);
         const auto a = engine.analysis();
         CHECK(a.correlation < -.99f && a.rescue > .99f && a.sidePower > .1f && a.midPower < 1e-6f);
+        if (mode == Mode::hybrid) {
+            for (auto& f : inverted) {
+                CHECK(std::abs(f.left + f.right) < 1e-6f);
+                f.right = 0;
+            }
+        }
         CHECK(rms(inverted) > .06 && rms(inverted) < .08);
         auto identical = tone(rate, 1000, .5f, .5f);
         engine.process(identical);
@@ -232,6 +240,104 @@ void staticEq(unsigned rate) {
     auto next = std::span(frames).subspan(block.size(), block.size());
     engine.process(next);
     CHECK(rms(next.first(100)) > .05 && rms(next.last(100)) < .025);
+}
+
+void cros(unsigned rate) {
+    for (auto ear : {Ear::left, Ear::right}) {
+        auto ratio = [&](float nearAmp, float farAmp, float intensity) {
+            auto data = tone(rate, 1000, nearAmp, farAmp);
+            if (ear == Ear::right) for (auto& f : data) std::swap(f.left, f.right);
+            auto reference = data;
+            Engine(rate, {ear, Mode::reference}).process(reference);
+            Engine(rate, {ear, Mode::cros, .5f, intensity}).process(data);
+            return rms(data) / rms(reference);
+        };
+        CHECK(ratio(.4f, 0, 1) == 1 && ratio(.4f, .4f, 1) == 1);
+        CHECK(ratio(.4f, .2f, 1) == 1 && ratio(0, .4f, 0) == 1);
+        CHECK(std::abs(ratio(0, .4f, .5f) - 1.25) < .0001);
+        CHECK(std::abs(ratio(0, .4f, 1) - 1.5) < .0001);
+        // A 4:1 far-to-near power ratio gives 60% dominance and a 65:35 mix.
+        CHECK(std::abs(ratio(.2f, .4f, 1) - 1.1) < .0001);
+    }
+
+    Engine engine(rate);
+    PlaybackControl control;
+    for (auto request : {Request::reference, Request::cros, Request::reference}) {
+        control.command = request;
+        CHECK(control.apply(engine, 1) == request);
+        auto data = tone(rate, 1000, 0, .5f);
+        engine.process(data);
+        const auto start = rms(std::span(data).first(rate / 500));
+        const auto end = rms(std::span(data).last(rate / 500));
+        if (request == Request::cros) CHECK(start < .08 && end > .10);
+        else CHECK(end > .07 && end < .072);
+    }
+}
+
+void hybrid(unsigned rate) {
+    for (auto ear : {Ear::left, Ear::right}) {
+        const bool left = ear == Ear::left;
+        auto source = tone(rate, 9000, .15f, .5f);
+        auto original = tone(rate, 9000, .5f, .5f);
+        if (!left) for (auto& f : source) std::swap(f.left, f.right);
+        auto mix = source;
+        Engine(rate, {ear, Mode::cros}).process(mix);
+        Engine(rate, {ear, Mode::reference}).process(original);
+        Settings s{ear, Mode::hybrid};
+        auto data = source;
+        Engine(rate, s).process(data);
+        for (size_t i = 0; i < data.size(); ++i) {
+            CHECK((left ? data[i].left : data[i].right) == (left ? mix[i].left : mix[i].right));
+            CHECK((left ? data[i].right : data[i].left) == .5f * (left ? original[i].left : original[i].right));
+        }
+        for (bool checkMix : {true, false}) {
+            s.hybrid = checkMix ? HybridSettings{.25f, 0} : HybridSettings{0, .25f};
+            auto dry = source;
+            Engine(rate, s).process(dry);
+            for (auto f : dry) CHECK((left == checkMix ? f.right : f.left) == 0);
+            CHECK(std::abs(rms(dry) / rms(checkMix ? mix : original) - .25) < 1e-6);
+            s.hybrid.mixCut = checkMix ? 1.f : 0.f;
+            s.hybrid.directCut = checkMix ? 0.f : 1.f;
+            auto filtered = source;
+            Engine(rate, s).process(filtered);
+            CHECK(rms(filtered) > 0 && rms(filtered) < .3 * rms(dry));
+        }
+    }
+
+    PlaybackControl control;
+    Engine engine(rate);
+    control.command = Request::hybrid;
+    control.directLevel = 1.f;
+    control.mixLevel = 0.f;
+    auto block = [&] {
+        control.apply(engine, 1);
+        auto data = tone(rate, 1000, 0, .5f);
+        engine.process(data);
+        return data;
+    };
+    auto data = block();
+    CHECK(std::abs(data[5].right) < .001f);
+    CHECK(data.back().left == 0 && rms(data) > .13);
+    control.directCut = 1.f;
+    control.directLevel = 0.f;
+    data = block();
+    CHECK(data[5].right != 0 && rms(std::span(data).last(rate / 10)) == 0);
+    control.directLevel = 1.f;
+    block();
+    control.command = Request::cros;
+    data = block();
+    CHECK(data[5].right != 0 && data.back().left != 0);
+    for (auto f : std::span(data).subspan(rate / 100 + 1)) CHECK(f.right == 0);
+
+    Settings s{Ear::left, Mode::hybrid, 1.f};
+    s.hybrid.directLevel = 1.f;
+    Frames step(rate, {1, 1});
+    step[0] = {NAN, INFINITY};
+    std::fill(step.begin() + rate/2, step.end(), Frame{-1, -1});
+    Engine(rate, s).process(step, step.size());
+    for (auto f : step) CHECK(std::abs(f.left) <= .95f && std::abs(f.right) <= .95f);
+    CHECK(step[rate/2].left == -.95f && step[rate/2].right == -.95f);
+    CHECK(step.back().left == 0 && step.back().right == 0);
 }
 
 void room(unsigned rate) {
@@ -348,7 +454,7 @@ void blocks(unsigned rate, Mode mode) {
     full.process(a, a.size());
     for (size_t i = 0; i < b.size(); i += 127)
         split.process(std::span(b).subspan(i, std::min<size_t>(127, b.size()-i)), b.size()-i);
-    for (size_t i = 0; i < a.size(); ++i) CHECK(a[i].left == b[i].left);
+    for (size_t i = 0; i < a.size(); ++i) CHECK(a[i].left == b[i].left && a[i].right == b[i].right);
 }
 
 void match(unsigned rate) {
@@ -364,6 +470,12 @@ void match(unsigned rate) {
         if (!target) target = rms(data);
         CHECK(target > .01 && std::abs(rms(data) - target) < .00001);
     }
+    auto opposite = tone(rate, 1000, .5f, -.5f);
+    auto trims = matchLevels(opposite, rate, s);
+    CHECK(std::abs(trims.back() / trims.front() - std::sqrt(.5f)) < .0001f);
+    s.hybrid = {0, 0};
+    auto muted = matchLevels(opposite, rate, s);
+    CHECK(muted.back() == 1 && std::equal(trims.begin(), trims.end()-1, muted.begin()));
     auto silence = matchLevels(Frames(256), rate, s);
     for (auto level : silence) CHECK(level == 1);
 }
@@ -441,6 +553,8 @@ int main(int argc, char** argv) try {
         else if (name == "cancellation") cancellation(rate);
         else if (name == "filters") filters(rate);
         else if (name == "static") staticEq(rate);
+        else if (name == "cros") cros(rate);
+        else if (name == "hybrid") hybrid(rate);
         else if (name == "bands") bands(rate);
         else if (name == "room") room(rate);
         else if (name == "transitions") transitions(rate);

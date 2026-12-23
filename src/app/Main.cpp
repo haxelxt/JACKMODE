@@ -18,7 +18,7 @@
 namespace {
 using namespace mono;
 using Arg = std::wstring_view;
-constexpr const char* names[]{"Reference Mono", "Spectral Encoding", "Head Shadow", "Stanza", "Static"};
+constexpr const char* names[]{"Reference Mono", "Spectral Encoding", "Head Shadow", "Stanza", "Static", "CROS", "Hybrid Stereo"};
 static_assert(std::size(names) == modes.size());
 
 void help() {
@@ -32,10 +32,14 @@ void help() {
   MonoSpace example stereo.wav
   MonoSpace check
 
-  --ear left|right                  Orecchio attivo (left)
-  --mode reference|spectral|shadow|room|static  Algoritmo iniziale (reference)
+  --ear left|right                  Orecchio del mix (left)
+  --mode reference|spectral|shadow|room|static|cros|hybrid
+  --mix-level 0..1                  Hybrid: livello del mix CROS (1)
+  --direct-level 0..1               Hybrid: livello del canale opposto (0.5)
+  --mix-cut 0..1                    Hybrid: riduzione acuti nel mix (0)
+  --direct-cut 0..1                 Hybrid: riduzione acuti sul canale opposto (0)
   --volume 0..1                     Volume lineare (0.5)
-  --intensity 0..1                  Intensita' della firma (1)
+  --intensity 0..1                  Intensita' dell'effetto (1)
   --match                           Pareggia RMS con sola attenuazione
 
 Usa un punto per i decimali. Sono ammessi WAV PCM 16/24/32 o float32
@@ -77,6 +81,10 @@ float number(Arg value) {
 
 void listen(const Clip& clip, Settings settings, bool silentCheck) {
     PlaybackControl control{static_cast<Request>(settings.mode), settings.volume};
+    control.mixLevel = settings.hybrid.mixLevel;
+    control.directLevel = settings.hybrid.directLevel;
+    control.mixCut = settings.hybrid.mixCut;
+    control.directCut = settings.hybrid.directCut;
     std::jthread keyboard;
     if (!silentCheck && _isatty(_fileno(stdin))) {
         for (size_t i = 0; i < modes.size(); ++i) std::cout << i + 1 << ' ' << names[i] << "   ";
@@ -162,6 +170,10 @@ int wmain(int argc, wchar_t** argv) try {
         if (next == argc) throw std::invalid_argument("Manca il valore dell'opzione.");
         const Arg value(argv[next++]);
         if (option == L"--volume") settings.volume = number(value);
+        else if (option == L"--mix-level") settings.hybrid.mixLevel = number(value);
+        else if (option == L"--direct-level") settings.hybrid.directLevel = number(value);
+        else if (option == L"--mix-cut") settings.hybrid.mixCut = number(value);
+        else if (option == L"--direct-cut") settings.hybrid.directCut = number(value);
         else if (option == L"--intensity") settings.intensity = number(value);
         else if (option == L"--ear" && value == L"left") settings.ear = Ear::left;
         else if (option == L"--ear" && value == L"right") settings.ear = Ear::right;
@@ -170,6 +182,8 @@ int wmain(int argc, wchar_t** argv) try {
         else if (option == L"--mode" && value == L"shadow") settings.mode = Mode::shadow;
         else if (option == L"--mode" && value == L"room") settings.mode = Mode::room;
         else if (option == L"--mode" && value == L"static") settings.mode = Mode::staticEq;
+        else if (option == L"--mode" && value == L"cros") settings.mode = Mode::cros;
+        else if (option == L"--mode" && value == L"hybrid") settings.mode = Mode::hybrid;
         else throw std::invalid_argument("Opzione o valore non valido. Usa --help.");
     }
     auto clip = builtIn ? demo() : readWav(argv[2]);

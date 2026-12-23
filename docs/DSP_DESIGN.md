@@ -20,7 +20,17 @@ Spectral Encoding and Head Shadow add D times intensity times a filtered differe
 
 **Static** uses an RBJ peaking EQ on f alone at 3200 Hz, −10 dB, Q 1.15. With w and alpha as above and A = 10^(−10/40), the numerator is [1 + alpha·A, −2 cos(w), 1 − alpha·A] and the denominator is [1 + alpha/A, −2 cos(w), 1 − alpha/A]. Normalize both by the first denominator coefficient. Before cancellation rescue, the mix is 0.5·n + 0.5·((1 − intensity)·f + intensity·EQ(f)). This can color centered audio even when D is zero.
 
-All filters keep running through switches. Mode weights, volume and trim slew by at most 1/(0.010·rate) per sample. Startup and finite-stream ending fades last about 10 ms each. Normal stop schedules an ending fade. Abrupt device failure may prevent it. An 8 Hz DC blocker precedes the 0.8 headroom multiplier, volume, fade-in, optional attenuation and ±0.95 sample clamp. The final fade cannot increase peaks. A hard clamp can distort transients. True-peak metering and loudness calibration are pending. Reference is a mono bypass of coloration. The unselected output is exactly zero in app buffers.
+All filters keep running through switches. Mode weights, volume and trim slew by at most 1/(0.010·rate) per sample. Startup and finite-stream ending fades last about 10 ms each. Normal stop schedules an ending fade. Abrupt device failure may prevent it. An 8 Hz DC blocker precedes the 0.8 headroom multiplier, volume, fade-in, optional attenuation and ±0.95 sample clamp. The final fade cannot increase peaks. A hard clamp can distort transients. True-peak metering and loudness calibration are pending. Reference is a mono bypass of coloration. In modes 1–6 the opposite output is exactly zero after the transition.
+
+## CROS · adaptive stereo routing
+
+The selected ear receives both inputs. Compute broadband dominance D = clamp((F − N)/(F + N + 1e-12), 0, 1) from the existing 12 ms power estimates. With the ramped CROS intensity t, set w = 0.25·t·D. Before cancellation rescue, the mix is (0.5 − w)·n + (0.5 + w)·f. The weights sum to one. Equal inputs, near-dominant passages and zero intensity give the Reference mix. At full intensity a sustained far-only signal reaches 1.5 times the Reference amplitude. During switches, CROS keeps using broadband dominance even if the new mode reports band dominance.
+
+The 75% maximum is an experimental mix choice. Dominant noise can also receive more weight, and the balance can vary with the programme. This routing uses stereo input channels without ambient microphones, extra delay, clinical fitting or a bone transducer model.
+
+## Hybrid Stereo
+
+The selected output uses CROS including cancellation rescue. The opposite output receives only f, independent of dominance, rescue and intensity. Each path maintains its own DC blocker and a one-pole low-pass with pole exp(−2π·1800/sampleRate). The cut control blends the DC-blocked signal toward the low-pass output. Both cuts start at zero. Independent linear level multipliers default to 1 for the mix and 0.5 for the direct signal. All four settings use the standard ramp and stay in [0,1]. Both paths share the master volume, fades and mode trim. Each sample is clamped separately. Live activity is detected on either output so opposite polarities cannot hide an active stream.
 
 ## Stanza · early reflections
 
@@ -37,6 +47,6 @@ The delays and gains are experimental presets. There is no measured room respons
 
 ## Comparison
 
-For demo and WAV, matchLevels runs all five algorithms across the whole input, accumulates squared output in double precision and applies sqrt(minimum energy / mode energy). Silence or near-zero energy leaves trims at unity. Source data is never modified during measurement. Trims never raise gain. A volume change during playback leaves these initial trims unchanged. Matching is approximate when limiting or switching and cannot compensate for hearing sensitivity or time-local differences. Live playback always uses unity trims.
+For demo and WAV, matchLevels runs all seven algorithms across the whole input and accumulates L² + R² in double precision. The lowest energy of modes 1–6 defines the target so Hybrid settings cannot affect mono comparisons. Modes above target receive sqrt(target energy / mode energy). A silent or near-zero target leaves all trims at unity. Source data is never modified during measurement. Trims never raise gain. Volume and EQ changes during playback leave these initial trims unchanged. Matching is approximate when limiting or switching and cannot compensate for hearing sensitivity or time-local differences. Live playback always uses unity trims.
 
 The WAV player maps only front L/R on 2-, 6- and 8-channel Windows layouts and writes zero to all other slots. Windows handles shared-mode rate conversion. This does not decode surround inputs. The event thread uses MMCSS Audio when available. It counts events with no queued frames before completion. This is diagnostic information, not a dropout detector. Loss of device or a 2 s event timeout aborts playback. No automatic switching is attempted.

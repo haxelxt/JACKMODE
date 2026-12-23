@@ -1,5 +1,17 @@
 # Verification record and next experiments
 
+## Hybrid Stereo · 2026-12-23
+
+Windows x64 Release passed 19/19 CTest tests. The 44.1 and 48 kHz DSP checks cover both ear assignments, CROS parity, channel isolation, independent level and high-frequency attenuation, switching, sample limits, block boundaries and RMS matching with anti-phase input. The hidden dialog exercises both simulated live and local controls. CLI tests compare seven distinct matched renders.
+
+At 48 kHz and master volume 0.25 with matching disabled, the mix in each Hybrid demo agreed sample for sample with the corresponding CROS PCM16 export over 432,000 frames. The direct channel was silent for events panned solely to the mix side. Physical headphone output and perceived direction remain unverified.
+
+## Software CROS · 2026-12-23
+
+Windows x64 Release passed 18/18 CTest tests. At 44.1 and 48 kHz, the CROS test checks both ears, near-only, centered and asymmetric inputs, three intensity settings and playback mode changes. The hidden dialog selects CROS during simulated live playback and verifies the mode on local playback. The CLI test compares six distinct matched renders.
+
+Separate 48 kHz PCM16 demo exports at volume 0.25 without matching gave far-to-near RMS ratios of 1.50007 for left output and 1.49993 for right output. The centered event was within 0.01% of the near event. All 432,000 samples on each unused channel were zero. Listening and physical output measurements remain open.
+
 ## Static and live controls · 2026-12-23
 
 The starting Stanza build passed 13/13 tests. The updated Windows x64 Release build passed 17/17 with `scripts\build.cmd`. Run `mono_tests.exe bands` from the Release directory to print the measured changes. DSP tests run at both supported rates.

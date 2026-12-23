@@ -28,12 +28,22 @@ Engine::Engine(unsigned rate, Settings s)
     const float dt = 1.f / static_cast<float>(rate);
     smoothing_ = 1 - std::exp(-dt / 0.012f);
     dcPole_ = std::exp(-2 * std::numbers::pi_v<float> * 8 * dt);
+    lowStep_ = 1 - std::exp(-2 * std::numbers::pi_v<float> * 1800 * dt);
     ramp_ = dt / 0.010f;
+    hybrid(s.hybrid);
     select(s.mode, s.intensity);
+    mixOutput_.level = 1.f;
+    if (s.mode == Mode::hybrid) {
+        mixOutput_.level = hybrid_.mixLevel;
+        mixOutput_.cut = hybrid_.mixCut;
+        directOutput_.level = hybrid_.directLevel;
+        directOutput_.cut = hybrid_.directCut;
+    }
     spectral_ = targetSpectral_;
     shadow_ = targetShadow_;
     roomMix_ = targetRoom_;
     staticMix_ = targetStatic_;
+    crosMix_ = targetCros_;
     currentTrim_ = targetTrim_;
     volume(s.volume);
     gain_ = targetGain_;
@@ -45,12 +55,30 @@ void Engine::select(Mode mode, float intensity) noexcept {
     targetShadow_ = mode == Mode::shadow ? unit(intensity) : 0;
     targetRoom_ = mode == Mode::room ? unit(intensity) : 0;
     targetStatic_ = mode == Mode::staticEq ? unit(intensity) : 0;
+    targetCros_ = mode == Mode::cros || mode == Mode::hybrid ? unit(intensity) : 0;
     // Mode trims blend independently of intensity, including at intensity zero.
     const auto index = static_cast<size_t>(mode);
     targetTrim_ = trim_[index < trim_.size() ? index : 0];
 }
 
 void Engine::volume(float target) noexcept { targetGain_ = unit(target); }
+
+void Engine::hybrid(HybridSettings s) noexcept {
+    hybrid_ = {unit(s.mixLevel), unit(s.directLevel), unit(s.mixCut), unit(s.directCut)};
+}
+
+float Engine::render(Output& out, float sample, float level, float cut) noexcept {
+    // Keep both filters warm even while the direct channel is muted.
+    out.dc = sample - out.previous + dcPole_ * out.dc;
+    if (std::abs(out.dc) < 1e-20f) out.dc = 0;
+    out.previous = sample;
+    out.low += lowStep_ * (out.dc - out.low);
+    if (std::abs(out.low) < 1e-20f) out.low = 0;
+    out.level = approach(out.level, level, ramp_);
+    out.cut = approach(out.cut, cut, ramp_);
+    const float signal = out.dc + out.cut * (out.low - out.dc);
+    return std::clamp(0.8f * signal * fadeIn_ * gain_ * currentTrim_ * out.level, -0.95f, 0.95f);
+}
 
 Frame Engine::step(Frame in) noexcept {
     const bool left = ear_ == Ear::left;
@@ -73,9 +101,9 @@ Frame Engine::step(Frame in) noexcept {
     };
     const float spectralD = bandDominance(spectralPower_, delta.nearBands.spectral, delta.farBands.spectral);
     const float shadowD = bandDominance(shadowPower_, delta.nearBands.shadow, delta.farBands.shadow);
+    const float broadbandD = unit((farPower_ - nearPower_) / (power + 1e-12f));
     const float dominance = selected_ == Mode::spectral ? spectralD :
-                            selected_ == Mode::shadow ? shadowD :
-                            unit((farPower_ - nearPower_) / (power + 1e-12f));
+                            selected_ == Mode::shadow ? shadowD : broadbandD;
     // Require both negative correlation and a deep mid-energy loss.
     const float rescue = unit((-rho - 0.6f) / 0.35f)
                        * unit((-2 * cross_ / (power + 1e-12f) - 0.75f) / 0.23f);
@@ -86,22 +114,23 @@ Frame Engine::step(Frame in) noexcept {
     shadow_ = approach(shadow_, targetShadow_, ramp_);
     roomMix_ = approach(roomMix_, targetRoom_, ramp_);
     staticMix_ = approach(staticMix_, targetStatic_, ramp_);
+    crosMix_ = approach(crosMix_, targetCros_, ramp_);
     currentTrim_ = approach(currentTrim_, targetTrim_, ramp_);
     gain_ = approach(gain_, targetGain_, ramp_);
     const float cue = -0.72f * spectral_ * spectralD * delta.farBands.spectral
                     - 0.78f * shadow_ * shadowD * delta.farBands.shadow
                     + staticMix_ * delta.staticEq;
-    const float mid = 0.5f * (n + f + cue);
+    // Shift up to 25 percentage points toward the far input, keeping the sum of weights at one.
+    const float mid = 0.5f * (n + f + cue) + 0.25f * crosMix_ * broadbandD * (f - n);
     const float direct = mid + rescue * (0.5f * n - mid);
     // Keep the room history current across live switches, including the cancellation guard.
     const float wet = room_.step(n, f * (1 - rescue));
     const float mix = direct + roomMix_ * (wet - .06f * direct);
-    dc_ = mix - previous_ + dcPole_ * dc_;
-    if (std::abs(dc_) < 1e-20f) dc_ = 0;
-    previous_ = mix;
-    const float output = std::clamp(0.8f * dc_ * fadeIn_ * gain_ * currentTrim_, -0.95f, 0.95f);
+    const bool stereo = selected_ == Mode::hybrid;
+    const float output = render(mixOutput_, mix, stereo ? hybrid_.mixLevel : 1.f, stereo ? hybrid_.mixCut : 0.f);
+    const float opposite = render(directOutput_, f, stereo ? hybrid_.directLevel : 0.f, hybrid_.directCut);
     fadeIn_ = std::min(1.f, fadeIn_ + ramp_);
-    return left ? Frame{output, 0} : Frame{0, output};
+    return left ? Frame{output, opposite} : Frame{opposite, output};
 }
 
 void Engine::process(std::span<Frame> frames, size_t remaining) noexcept {
@@ -129,16 +158,17 @@ Levels matchLevels(std::span<const Frame> source, unsigned rate, Settings settin
             auto frames = std::span(block).first(count);
             engine.process(frames, source.size() - pos);
             for (auto frame : frames) {
-                const double sample = frame.left + frame.right;
-                energy[i] += sample * sample;
+                const double l = frame.left, r = frame.right;
+                energy[i] += l * l + r * r;
             }
         }
     }
-    const double lowest = *std::min_element(energy.begin(), energy.end());
+    // Muting or attenuating Hybrid must not change the six mono comparisons.
+    const double lowest = *std::min_element(energy.begin(), energy.begin() + static_cast<size_t>(Mode::hybrid));
     Levels trims = unity;
     if (lowest > 1e-18)
         for (size_t i = 0; i < trims.size(); ++i)
-            trims[i] = static_cast<float>(std::sqrt(lowest / energy[i]));
+            if (energy[i] > lowest) trims[i] = static_cast<float>(std::sqrt(lowest / energy[i]));
     return trims;
 }
 }

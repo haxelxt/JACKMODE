@@ -8,16 +8,21 @@
 namespace mono {
 struct Frame { float left{}, right{}; };
 enum class Ear { left, right };
-enum class Mode { reference, spectral, shadow, room, staticEq };
-inline constexpr std::array modes{Mode::reference, Mode::spectral, Mode::shadow, Mode::room, Mode::staticEq};
+enum class Mode { reference, spectral, shadow, room, staticEq, cros, hybrid };
+inline constexpr std::array modes{Mode::reference, Mode::spectral, Mode::shadow, Mode::room, Mode::staticEq, Mode::cros, Mode::hybrid};
 using Levels = std::array<float, modes.size()>;
 inline constexpr Levels unity = [] { Levels levels{}; levels.fill(1.f); return levels; }();
+struct HybridSettings {
+    float mixLevel = 1.f, directLevel = .5f;
+    float mixCut = 0.f, directCut = 0.f;
+};
 struct Settings {
     Ear ear = Ear::left;
     Mode mode = Mode::reference;
     float volume = 0.5f;
     float intensity = 1.f;
     Levels trim = unity;
+    HybridSettings hybrid{};
 };
 struct Analysis {
     float midPower, sidePower, correlation, farDominance, rescue;
@@ -29,6 +34,7 @@ public:
     // Single audio-thread owner. Set targets between blocks.
     void select(Mode mode, float intensity) noexcept;
     void volume(float target) noexcept;
+    void hybrid(HybridSettings settings) noexcept;
     void process(std::span<Frame> frames, std::size_t remaining = SIZE_MAX) noexcept;
     Analysis analysis() const noexcept { return analysis_; }
 private:
@@ -46,8 +52,14 @@ private:
     float targetSpectral_{}, targetShadow_{}, targetGain_{};
     float roomMix_{}, targetRoom_{};
     float staticMix_{}, targetStatic_{};
+    float crosMix_{}, targetCros_{};
     float currentTrim_{}, targetTrim_{};
-    float previous_{}, dc_{}, dcPole_;
+    struct Output {
+        float previous{}, dc{}, low{}, level{}, cut{};
+    } mixOutput_, directOutput_;
+    float render(Output& out, float sample, float level, float cut) noexcept;
+    HybridSettings hybrid_;
+    float dcPole_, lowStep_;
     Analysis analysis_{};
 };
 
