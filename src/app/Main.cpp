@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <conio.h>
+#include <cstdio>
 #include <iostream>
 #include <io.h>
 #include <stdexcept>
@@ -27,6 +28,7 @@ void help() {
   MonoSpace demo [opzioni]
   MonoSpace play ingresso.wav [opzioni]
   MonoSpace render ingresso.wav uscita.wav [opzioni]
+  MonoSpace export-apo file.txt --ear left|right
   MonoSpace example stereo.wav
   MonoSpace check
 
@@ -40,6 +42,23 @@ Usa un punto per i decimali. Sono ammessi WAV PCM 16/24/32 o float32
 mono e stereo a 44100 o 48000 Hz. I file esistenti non vengono sostituiti.
 Controlla l'uscita stereo predefinita e parti a volume basso.
 )";
+}
+
+void exportApo(const wchar_t* path, Ear ear) {
+    FILE* file = nullptr;
+    if (_wfopen_s(&file, path, L"wbx") != 0)
+        throw std::runtime_error("Impossibile creare il preset. Scegli un nome nuovo e una cartella scrivibile.");
+    const bool left = ear == Ear::left;
+    const char active = left ? 'L' : 'R';
+    const char opposite = left ? 'R' : 'L';
+    const int written = std::fprintf(file,
+        "Channel: %c\n"
+        "Filter: ON PK Fc 3200 Hz Gain -10 dB Q 1.15\n"
+        "Channel: all\n"
+        "Copy: %c=0.5*%c+0.5*%c %c=0\n",
+        opposite, active, active, opposite, opposite);
+    if (std::fclose(file) != 0 || written < 0)
+        throw std::runtime_error("Scrittura del preset incompleta.");
 }
 
 float number(Arg value) {
@@ -101,6 +120,14 @@ int wmain(int argc, wchar_t** argv) try {
         return 0;
     }
     const Arg action(argv[1]);
+    if (action == L"export-apo") {
+        if (argc != 5 || Arg(argv[2]).empty() || Arg(argv[3]) != L"--ear" ||
+            (Arg(argv[4]) != L"left" && Arg(argv[4]) != L"right"))
+            throw std::invalid_argument("Uso: MonoSpace export-apo file.txt --ear left|right");
+        exportApo(argv[2], Arg(argv[4]) == L"left" ? Ear::left : Ear::right);
+        std::cout << "Creato preset Static. Nessuna configurazione modificata.\n";
+        return 0;
+    }
     if (action == L"check-live" && argc == 2) {
         const auto routes = enumerateRoutes();
         if (routes.inputs.empty()) throw std::runtime_error("Manca una seconda uscita stereo compatibile.");
