@@ -1,5 +1,6 @@
 #include "audio/Output.h"
 #include "audio/LiveQueue.h"
+#include "audio/Wasapi.h"
 #include "calibration/Demo.h"
 #include <algorithm>
 #include <bit>
@@ -225,6 +226,31 @@ void room(unsigned rate) {
     CHECK(rms(center) > .005);
 }
 
+void volume(unsigned rate) {
+    auto input = tone(rate, 1000, .3f, .3f);
+    auto full = input;
+    Engine(rate, {Ear::left, Mode::reference, 1}).process(full);
+    Engine engine(rate, {Ear::left, Mode::reference, .25f});
+    PlaybackControl control{Request::reference, .25f};
+    const unsigned block = rate / 100;
+    engine.process(std::span(input).first(block));
+    float gain = .25f;
+    unsigned offset = block;
+    for (float target : {.75f, .1f}) {
+        control.volume.store(target);
+        CHECK(control.apply(engine, 1) == Request::reference);
+        engine.process(std::span(input).subspan(offset, block));
+        for (unsigned i = offset; i < offset + block; ++i) {
+            const float step = 1.f / static_cast<float>(block);
+            gain += std::clamp(target - gain, -step, step);
+            CHECK(std::abs(input[i].left - gain * full[i].left) < 1e-5f);
+        }
+        offset += block;
+    }
+    control.command.store(Request::stop);
+    CHECK(control.apply(engine, 1) == Request::stop);
+}
+
 void transitions(unsigned rate) {
     auto data = tone(rate, 3200, 0, .5f);
     Engine engine(rate);
@@ -365,6 +391,7 @@ int main(int argc, char** argv) try {
         else if (name == "bands") bands(rate);
         else if (name == "room") room(rate);
         else if (name == "transitions") transitions(rate);
+        else if (name == "volume") volume(rate);
         else if (name == "protection") protection(rate);
         else if (name == "blocks") { for (auto mode : modes) blocks(rate, mode); }
         else if (name == "match") match(rate);

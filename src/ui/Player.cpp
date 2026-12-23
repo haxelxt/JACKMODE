@@ -24,7 +24,7 @@ static_assert(ID_STATIC_EQ - ID_REF + 1 == modes.size());
 constexpr float levels[]{.1f, .25f, .5f, .75f, 1.f};
 struct Player {
     std::filesystem::path source;
-    std::atomic<Request> command{Request::reference};
+    PlaybackControl control;
     std::string error;
     bool closing{};
     bool streaming{};
@@ -53,7 +53,7 @@ struct Player {
     }
 
     void active(HWND dialog, bool running) const {
-        for (auto id : {ID_PLAY, ID_OPEN, ID_DEMO, ID_LEFT, ID_RIGHT, ID_GAIN, ID_MATCH,
+        for (auto id : {ID_PLAY, ID_OPEN, ID_DEMO, ID_LEFT, ID_RIGHT, ID_MATCH,
                         ID_ROUTE, ID_REFRESH, ID_LIVE})
             EnableWindow(GetDlgItem(dialog, id), !running);
         EnableWindow(GetDlgItem(dialog, ID_STOP), running);
@@ -74,6 +74,13 @@ struct Player {
             SetDlgItemTextW(dialog, ID_SOURCE, source.filename().c_str());
             SetDlgItemTextW(dialog, ID_STATUS, L"File selezionato");
         }
+    }
+
+    bool updateVolume(HWND dialog) {
+        const auto level = SendDlgItemMessageW(dialog, ID_GAIN, CB_GETCURSEL, 0, 0);
+        if (level < 0 || static_cast<size_t>(level) >= std::size(levels)) return false;
+        control.volume.store(levels[level], std::memory_order_relaxed);
+        return true;
     }
 
     void start(HWND dialog, bool useLive) {
@@ -99,23 +106,22 @@ struct Player {
         if (IsDlgButtonChecked(dialog, ID_RIGHT)) s.ear = Ear::right;
         for (int id = ID_REF; id <= ID_STATIC_EQ; ++id)
             if (IsDlgButtonChecked(dialog, id)) s.mode = modes[id - ID_REF];
-        const auto level = SendDlgItemMessageW(dialog, ID_GAIN, CB_GETCURSEL, 0, 0);
-        if (level < 0 || level >= 5) return;
-        s.volume = levels[level];
+        if (!updateVolume(dialog)) return;
+        s.volume = control.volume.load();
         const bool match = IsDlgButtonChecked(dialog, ID_MATCH) != 0;
-        command.store(static_cast<Request>(s.mode));
+        control.command.store(static_cast<Request>(s.mode));
         error.clear();
         status.store(LiveState::starting);
         SetDlgItemTextW(dialog, ID_STATUS, streaming ? L"Apertura dispositivi…" : L"Elaborazione prova locale…");
         worker = std::jthread([this, dialog, s, match, input]() mutable {
             try {
                 if (streaming) {
-                    runLive(input, routes.output, s, command, status);
+                    runLive(input, routes.output, s, control, status);
                 } else {
                     auto clip = source.empty() ? demo() : readWav(source);
-                    if (match && command.load() != Request::stop)
+                    if (match && control.command.load() != Request::stop)
                         s.trim = matchLevels(clip.frames, clip.rate, s);
-                    if (command.load() != Request::stop) play(clip, s, command);
+                    if (control.command.load() != Request::stop) play(clip, s, control);
                 }
             } catch (const std::exception& e) { error = e.what(); }
             PostMessageW(dialog, completed, 0, 0);
@@ -141,7 +147,7 @@ INT_PTR CALLBACK process(HWND dialog, UINT message, WPARAM w, LPARAM l) try {
     auto* player = reinterpret_cast<Player*>(GetWindowLongPtrW(dialog, DWLP_USER));
     if (!player) return FALSE;
     if (message == WM_TIMER && player->worker.joinable() && player->streaming &&
-        player->command.load() != Request::stop) {
+        player->control.command.load() != Request::stop) {
         const auto status = player->status.load();
         if (status != LiveState::starting)
             SetDlgItemTextW(dialog, ID_STATUS, status == LiveState::signal ?
@@ -163,23 +169,28 @@ INT_PTR CALLBACK process(HWND dialog, UINT message, WPARAM w, LPARAM l) try {
         if (!player->worker.joinable()) EndDialog(dialog, 0);
         else {
             player->closing = true;
-            player->command.store(Request::stop);
+            player->control.command.store(Request::stop);
             SetDlgItemTextW(dialog, ID_STATUS, L"Chiusura in corso…");
         }
         return TRUE;
     }
-    if (message != WM_COMMAND || HIWORD(w) != BN_CLICKED) return FALSE;
+    if (message != WM_COMMAND) return FALSE;
     const auto id = LOWORD(w);
+    if (id == ID_GAIN && HIWORD(w) == CBN_SELCHANGE) {
+        player->updateVolume(dialog);
+        return TRUE;
+    }
+    if (HIWORD(w) != BN_CLICKED) return FALSE;
     if (id == ID_MIXER) {
         if (reinterpret_cast<INT_PTR>(ShellExecuteW(dialog, L"open", L"ms-settings:apps-volume",
                                                   nullptr, nullptr, SW_SHOWNORMAL)) <= 32)
             MessageBoxW(dialog, L"Apri Impostazioni > Sistema > Audio > Mixer volume.", L"MonoSpace", MB_OK);
     } else if (id == ID_STOP) {
-        player->command.store(Request::stop);
+        player->control.command.store(Request::stop);
         SetDlgItemTextW(dialog, ID_STATUS, L"Arresto in corso…");
     } else if (id >= ID_REF && id <= ID_STATIC_EQ) {
-        if (player->command.load() != Request::stop)
-            player->command.store(static_cast<Request>(id - ID_REF));
+        if (player->control.command.load() != Request::stop)
+            player->control.command.store(static_cast<Request>(id - ID_REF));
     } else if (!player->worker.joinable()) {
         if (id == ID_REFRESH) player->refresh(dialog);
         if (id == ID_LIVE || id == ID_PLAY) player->start(dialog, id == ID_LIVE);
@@ -223,11 +234,11 @@ int testPlayer() {
     click(ID_RIGHT);
     click(ID_SPECTRAL);
     ok = ok && IsDlgButtonChecked(dialog, ID_RIGHT) && !IsDlgButtonChecked(dialog, ID_LEFT)
-        && IsDlgButtonChecked(dialog, ID_SPECTRAL) && state.command == Request::spectral;
+        && IsDlgButtonChecked(dialog, ID_SPECTRAL) && state.control.command == Request::spectral;
     click(ID_SHADOW);
-    ok = ok && !IsDlgButtonChecked(dialog, ID_REF) && state.command == Request::shadow;
+    ok = ok && !IsDlgButtonChecked(dialog, ID_REF) && state.control.command == Request::shadow;
     click(ID_ROOM);
-    ok = ok && !IsDlgButtonChecked(dialog, ID_SHADOW) && state.command == Request::room;
+    ok = ok && !IsDlgButtonChecked(dialog, ID_SHADOW) && state.control.command == Request::room;
     click(ID_MATCH);
     ok = ok && IsDlgButtonChecked(dialog, ID_MATCH) && !state.worker.joinable();
     state.routes = {{L"output", L"Headphones"}, {{L"source", L"Monitor"}}};
@@ -239,7 +250,7 @@ int testPlayer() {
     ok = ok && !state.worker.joinable();
     state.confirm = [](HWND, const wchar_t*) { return true; };
     state.runLive = [](const Endpoint& input, const Endpoint& target, Settings s,
-                       const std::atomic<Request>& request, std::atomic<LiveState>& signal) {
+                       const PlaybackControl& control, std::atomic<LiveState>& signal) {
         if (input.id != L"source" || target.id != L"output" || s.mode != Mode::room || s.ear != Ear::right)
             throw std::runtime_error("Wrong route");
         LiveQueue queue(48000);
@@ -249,7 +260,7 @@ int testPlayer() {
         Engine(48000, s).process(frames);
         if (frames.back().left != 0 || frames.back().right == 0) throw std::runtime_error("DSP routing failed");
         signal.store(LiveState::signal);
-        for (int i = 0; i < 2000 && request.load() != Request::stop; ++i)
+        for (int i = 0; i < 2000 && control.command.load() != Request::stop; ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
     };
     click(ID_LIVE);
@@ -260,15 +271,20 @@ int testPlayer() {
     ok = ok && std::wstring(label).starts_with(L"Elaborazione attiva")
         && state.worker.joinable() && IsWindowEnabled(GetDlgItem(dialog, ID_STOP)) && !IsWindowEnabled(GetDlgItem(dialog, ID_LIVE))
         && !IsWindowEnabled(GetDlgItem(dialog, ID_ROUTE)) && !IsWindowEnabled(GetDlgItem(dialog, ID_PLAY));
+    ok = ok && IsWindowEnabled(GetDlgItem(dialog, ID_GAIN)) && state.control.volume == .25f;
+    SendDlgItemMessageW(dialog, ID_GAIN, CB_SETCURSEL, 3, 0);
+    SendMessageW(dialog, WM_COMMAND, MAKEWPARAM(ID_GAIN, CBN_SELCHANGE),
+                 reinterpret_cast<LPARAM>(GetDlgItem(dialog, ID_GAIN)));
+    ok = ok && state.control.volume == .75f && state.control.command == Request::room;
     click(ID_REF);
-    ok = ok && state.command == Request::reference && !IsDlgButtonChecked(dialog, ID_ROOM);
+    ok = ok && state.control.command == Request::reference && !IsDlgButtonChecked(dialog, ID_ROOM);
     click(ID_ROOM);
-    ok = ok && state.command == Request::room && !IsDlgButtonChecked(dialog, ID_REF);
+    ok = ok && state.control.command == Request::room && !IsDlgButtonChecked(dialog, ID_REF);
     click(ID_STATIC_EQ);
-    ok = ok && state.command == Request::staticEq && !IsDlgButtonChecked(dialog, ID_ROOM)
+    ok = ok && state.control.command == Request::staticEq && !IsDlgButtonChecked(dialog, ID_ROOM)
         && IsDlgButtonChecked(dialog, ID_STATIC_EQ);
     click(ID_STOP);
-    ok = ok && state.command == Request::stop;
+    ok = ok && state.control.command == Request::stop;
     MSG msg{};
     for (int i = 0; i < 500 && state.worker.joinable(); ++i) {
         if (PeekMessageW(&msg, dialog, completed, completed, PM_REMOVE)) DispatchMessageW(&msg);

@@ -142,7 +142,7 @@ struct Source {
 };
 
 void route(const Endpoint& source, const Endpoint& target, Settings settings,
-           const std::atomic<Request>* request, std::atomic<LiveState>* state) {
+           const PlaybackControl* control, std::atomic<LiveState>* state) {
     Apartment apartment;
     auto devices = enumerator();
     auto headphones = defaultOutput(devices);
@@ -155,7 +155,7 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
     Source in(monitor.Get());
     in.prepare();
     Output out(headphones.Get(), in.rate);
-    if (!request) return;
+    if (!control) return;
     if (out.capacity > 4096) throw std::runtime_error("Buffer troppo grande per la modalita' dal vivo.");
     Engine engine(in.rate, settings);
     LiveQueue queue(in.rate);
@@ -174,13 +174,11 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
             throw std::runtime_error("Uscita scollegata o non disponibile.");
         UINT32 padding = 0;
         check(out.client->GetCurrentPadding(&padding));
-        const auto cmd = request->load();
-        const bool stop = cmd == Request::stop;
+        const bool stop = control->apply(engine, settings.intensity) == Request::stop;
         if (stop && !fade) {
             if (!padding) break;
             continue;
         }
-        if (!stop) engine.select(modes[static_cast<size_t>(cmd)], settings.intensity);
         in.drain(queue);
         UINT32 count = out.capacity - padding;
         if (stop) count = std::min(count, static_cast<UINT32>(fade));
@@ -227,15 +225,15 @@ Routes enumerateRoutes() {
 }
 
 void live(const Endpoint& source, const Endpoint& target, Settings settings,
-          const std::atomic<Request>& request, std::atomic<LiveState>& state) {
-    route(source, target, settings, &request, &state);
+          const PlaybackControl& control, std::atomic<LiveState>& state) {
+    route(source, target, settings, &control, &state);
 }
 
 void checkRoute(const Endpoint& source, const Endpoint& target) {
     route(source, target, {}, nullptr, nullptr);
 }
 
-PlaybackStats play(const Clip& clip, Settings settings, const std::atomic<Request>& request) {
+PlaybackStats play(const Clip& clip, Settings settings, const PlaybackControl& control) {
     Apartment apartment;
     auto devices = enumerator();
     Output out(defaultOutput(devices).Get(), clip.rate);
@@ -246,11 +244,8 @@ PlaybackStats play(const Clip& clip, Settings settings, const std::atomic<Reques
     AudioPriority priority;
     PlaybackStats stats{capacity, channels, 0, priority.task != nullptr};
     auto submit = [&](UINT32 available) {
-        const auto cmd = request.load(std::memory_order_relaxed);
-        if (cmd == Request::stop)
+        if (control.apply(engine, settings.intensity) == Request::stop)
             end = std::min(end, cursor + clip.rate / 100);
-        else
-            engine.select(modes[static_cast<size_t>(cmd)], settings.intensity);
         const auto count = static_cast<UINT32>(std::min<size_t>(available, end - cursor));
         if (!count) return;
         std::copy_n(clip.frames.data() + cursor, count, scratch.data());

@@ -3,6 +3,7 @@
 #include "calibration/Demo.h"
 #include "ui/Player.h"
 #include <windows.h>
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -56,18 +57,24 @@ float number(Arg value) {
 }
 
 void listen(const Clip& clip, Settings settings, bool silentCheck) {
-    std::atomic<Request> cmd{static_cast<Request>(settings.mode)};
+    PlaybackControl control{static_cast<Request>(settings.mode), settings.volume};
     std::jthread keyboard;
     if (!silentCheck && _isatty(_fileno(stdin))) {
         for (size_t i = 0; i < modes.size(); ++i) std::cout << i + 1 << ' ' << names[i] << "   ";
-        std::cout << "Esc Ferma\n" << std::flush;
+        std::cout << "+/- Volume   Esc Ferma\n" << std::flush;
         keyboard = std::jthread([&](std::stop_token stop) {
             while (!stop.stop_requested()) {
                 if (_kbhit()) {
                     const int key = _getch();
-                    if (key == 27) { cmd.store(Request::stop); return; }
+                    if (key == 27) { control.command.store(Request::stop); return; }
+                    if (key == '+' || key == '-') {
+                        const float step = key == '+' ? .05f : -.05f;
+                        const float volume = std::clamp(control.volume.load() + step, 0.f, 1.f);
+                        control.volume.store(volume);
+                        std::cout << "Volume " << std::lround(100 * volume) << "%\n" << std::flush;
+                    }
                     if (key >= '1' && key - '1' < static_cast<int>(modes.size())) {
-                        cmd.store(static_cast<Request>(key - '1'));
+                        control.command.store(static_cast<Request>(key - '1'));
                         std::cout << names[key - '1'] << '\n' << std::flush;
                     }
                 }
@@ -75,7 +82,7 @@ void listen(const Clip& clip, Settings settings, bool silentCheck) {
             }
         });
     }
-    auto stats = play(clip, settings, cmd);
+    auto stats = play(clip, settings, control);
     if (keyboard.joinable()) { keyboard.request_stop(); keyboard.join(); }
     std::cout << "Canali " << stats.channels << " | Buffer WASAPI " << stats.bufferFrames << " frame | MMCSS "
               << (stats.mmcss ? "attivo" : "non disponibile")
