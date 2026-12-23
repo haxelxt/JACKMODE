@@ -11,6 +11,7 @@
 #include <shellapi.h>
 #include <thread>
 #include <string>
+#include <string_view>
 #include <stdexcept>
 
 #ifdef _MSC_VER
@@ -98,6 +99,7 @@ struct Player {
                 L"\n\nMonoSpace elabora tutto l'audio inviato alla sorgente, senza salvarlo. "
                 L"Usa un'uscita da cui non esce suono, per esempio un monitor senza altoparlanti "
                 L"e con la presa cuffie libera. Altrimenti sentirai anche l'originale."
+                L"\n\nIl pareggio RMS è disattivato dal vivo. La scelta resta valida per demo e WAV."
                 L"\n\nInizia a volume basso. Confermi che la sorgente è fisicamente silenziosa e vuoi attivare?";
             if (!confirm(dialog, prompt.c_str())) return;
         }
@@ -108,7 +110,7 @@ struct Player {
             if (IsDlgButtonChecked(dialog, id)) s.mode = modes[id - ID_REF];
         if (!updateVolume(dialog)) return;
         s.volume = control.volume.load();
-        const bool match = IsDlgButtonChecked(dialog, ID_MATCH) != 0;
+        const bool match = !useLive && IsDlgButtonChecked(dialog, ID_MATCH) != 0;
         control.command.store(static_cast<Request>(s.mode));
         error.clear();
         status.store(LiveState::starting);
@@ -248,16 +250,19 @@ int testPlayer() {
     state.confirm = [](HWND, const wchar_t*) { return false; };
     click(ID_LIVE);
     ok = ok && !state.worker.joinable();
-    state.confirm = [](HWND, const wchar_t*) { return true; };
+    state.confirm = [](HWND, const wchar_t* prompt) {
+        return std::wstring_view(prompt).find(L"RMS è disattivato dal vivo") != std::wstring_view::npos;
+    };
     state.runLive = [](const Endpoint& input, const Endpoint& target, Settings s,
                        const PlaybackControl& control, std::atomic<LiveState>& signal) {
-        if (input.id != L"source" || target.id != L"output" || s.mode != Mode::room || s.ear != Ear::right)
+        if (input.id != L"source" || target.id != L"output" || s.mode != Mode::room || s.ear != Ear::right
+            || s.trim != unity)
             throw std::runtime_error("Wrong route");
         LiveQueue queue(48000);
         for (int i = 0; i < 960; ++i) queue.push({i % 2 ? .4f : -.4f, 0});
         std::array<Frame, 480> frames{};
-        queue.pull(frames);
-        Engine(48000, s).process(frames);
+        Engine engine(48000, s);
+        queue.render(engine, frames);
         if (frames.back().left != 0 || frames.back().right == 0) throw std::runtime_error("DSP routing failed");
         signal.store(LiveState::signal);
         for (int i = 0; i < 2000 && control.command.load() != Request::stop; ++i)
@@ -290,7 +295,8 @@ int testPlayer() {
         if (PeekMessageW(&msg, dialog, completed, completed, PM_REMOVE)) DispatchMessageW(&msg);
         else Sleep(1);
     }
-    ok = ok && !state.worker.joinable() && IsWindowEnabled(GetDlgItem(dialog, ID_LIVE));
+    ok = ok && !state.worker.joinable() && IsWindowEnabled(GetDlgItem(dialog, ID_LIVE))
+        && IsWindowEnabled(GetDlgItem(dialog, ID_MATCH)) && IsDlgButtonChecked(dialog, ID_MATCH);
     DestroyWindow(dialog);
     return ok ? 0 : 2;
 }

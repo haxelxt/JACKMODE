@@ -65,6 +65,58 @@ void liveQueue(unsigned rate) {
     CHECK(rms(block) == 0);
 }
 
+void liveFades(unsigned rate) {
+    const unsigned size = rate / 100, fade = rate / 250;
+    for (bool discontinuity : {false, true}) for (bool immediate : {false, true}) {
+        LiveQueue queue(rate);
+        Engine engine(rate);
+        auto fill = [&](float amplitude) {
+            for (unsigned i = 0; i < 2 * size; ++i)
+                queue.push({i % 2 ? -amplitude : amplitude, 0});
+        };
+        fill(.5f);
+        Frames first(size);
+        queue.render(engine, first);
+        float last = first.back().left;
+        Frames gap(fade);
+        if (discontinuity) {
+            // Same reset used by WASAPI on DATA_DISCONTINUITY.
+            queue.reset();
+        } else {
+            // Drift correction slows the second block just below 1x. Starve mid-block.
+            Frames tail(size + 7);
+            queue.render(engine, tail);
+            last = tail[size - 1].left;
+            std::copy_n(tail.begin() + size, 7, gap.begin());
+        }
+        CHECK(std::abs(last) > .09f);
+        if (immediate) fill(last > 0 ? -.5f : .5f);
+        const unsigned offset = discontinuity ? 0 : 7;
+        queue.render(engine, std::span(gap).subspan(offset, 11));
+        queue.render(engine, std::span(gap).subspan(offset + 11));
+        for (unsigned i = 0; i < fade; ++i) {
+            const float expected = last * static_cast<float>(fade - 1 - i) / static_cast<float>(fade);
+            CHECK(std::abs(gap[i].left - expected) < 1e-5f && gap[i].right == 0);
+        }
+        CHECK(gap.back().left == 0);
+        if (!immediate) {
+            queue.render(engine, first);
+            CHECK(rms(first) == 0);
+            fill(.5f);
+        }
+        queue.render(engine, std::span(first).first(13));
+        queue.render(engine, std::span(first).subspan(13));
+        for (unsigned i = 0; i < fade; ++i) {
+            const float expected = .1f * static_cast<float>(i + 1) / static_cast<float>(fade);
+            CHECK(std::abs(std::abs(first[i].left) - expected) < .003f && first[i].right == 0);
+        }
+        CHECK(std::abs(first.back().left) > .09f);
+        queue.reset();
+        queue.render(engine, std::span(first).first(20), 20);
+        CHECK(first[19].left == 0);
+    }
+}
+
 void routing(unsigned rate) {
     CHECK(frontPair(2, 0) && frontPair(2, 3) && frontPair(6, 63) && frontPair(8, 1599));
     CHECK(!frontPair(1, 4) && !frontPair(2, 12) && !frontPair(8, 3) && !frontPair(6, 0));
@@ -384,6 +436,7 @@ int main(int argc, char** argv) try {
     const std::string_view name(argv[1]);
     for (unsigned rate : {44100u, 48000u}) {
         if (name == "live_queue") liveQueue(rate);
+        else if (name == "live_fades") liveFades(rate);
         else if (name == "routing") routing(rate);
         else if (name == "cancellation") cancellation(rate);
         else if (name == "filters") filters(rate);

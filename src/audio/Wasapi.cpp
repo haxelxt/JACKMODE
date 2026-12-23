@@ -157,6 +157,7 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
     Output out(headphones.Get(), in.rate);
     if (!control) return;
     if (out.capacity > 4096) throw std::runtime_error("Buffer troppo grande per la modalita' dal vivo.");
+    settings.trim = unity;
     Engine engine(in.rate, settings);
     LiveQueue queue(in.rate);
     std::vector<Frame> scratch(out.capacity);
@@ -184,8 +185,7 @@ void route(const Endpoint& source, const Endpoint& target, Settings settings,
         if (stop) count = std::min(count, static_cast<UINT32>(fade));
         if (!count) continue;
         auto frames = std::span(scratch).first(count);
-        queue.pull(frames);
-        engine.process(frames, stop ? fade : SIZE_MAX);
+        queue.render(engine, frames, stop ? fade : SIZE_MAX);
         if (stop) fade -= count;
         hold = hold > count ? hold - count : 0;
         for (auto f : frames)
