@@ -2,7 +2,7 @@
 #include <windows.h>
 #include "Controls.h"
 
-ID_PLAYER DIALOGEX 0, 0, 370, 354
+ID_PLAYER DIALOGEX 0, 0, 370, 372
 STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "MonoSpace 0.3  ·  Audio dal vivo e WAV"
 FONT 10, "Segoe UI"
@@ -20,18 +20,19 @@ BEGIN
     AUTORADIOBUTTON "D&estro", ID_RIGHT, 100, 168, 68, 13
     LTEXT           "&Volume di MonoSpace", -1, 193, 153, 158, 12
     COMBOBOX        ID_GAIN, 193, 168, 166, 90, CBS_DROPDOWNLIST | WS_GROUP | WS_VSCROLL | WS_TABSTOP
-    GROUPBOX        "Modalità  ·  modificabile durante l'ascolto", -1, 11, 197, 348, 39
-    AUTORADIOBUTTON "&1  Reference Mono", ID_REF, 18, 214, 92, 13, WS_GROUP | WS_TABSTOP
-    AUTORADIOBUTTON "&2  Spectral Encoding", ID_SPECTRAL, 111, 214, 100, 13
-    AUTORADIOBUTTON "&3  Head Shadow", ID_SHADOW, 212, 214, 83, 13
-    AUTORADIOBUTTON "&4  Stanza", ID_ROOM, 296, 214, 59, 13
-    GROUPBOX        "Prova locale", -1, 11, 242, 348, 62
-    EDITTEXT        ID_SOURCE, 21, 257, 192, 16, ES_READONLY | ES_AUTOHSCROLL
-    PUSHBUTTON      "Apri &WAV…", ID_OPEN, 218, 256, 68, 18
-    PUSHBUTTON      "&Demo", ID_DEMO, 290, 256, 59, 18
-    AUTOCHECKBOX    "&Pareggia RMS (solo demo e WAV)", ID_MATCH, 21, 281, 186, 13, WS_GROUP | WS_TABSTOP
-    PUSHBUTTON      "&Riproduci prova", ID_PLAY, 218, 278, 131, 18
-    LTEXT           "Elaborazione disattivata", ID_STATUS, 14, 313, 210, 35
-    PUSHBUTTON      "&Ferma", ID_STOP, 230, 315, 60, 22
-    PUSHBUTTON      "Chiudi", IDCANCEL, 295, 315, 63, 22
+    GROUPBOX        "Modalità  ·  modificabile durante l'ascolto", -1, 11, 197, 348, 57
+    AUTORADIOBUTTON "&1  Reference Mono", ID_REF, 21, 214, 104, 13, WS_GROUP | WS_TABSTOP
+    AUTORADIOBUTTON "&2  Spectral Encoding", ID_SPECTRAL, 132, 214, 114, 13
+    AUTORADIOBUTTON "&3  Head Shadow", ID_SHADOW, 253, 214, 97, 13
+    AUTORADIOBUTTON "&4  Stanza", ID_ROOM, 21, 232, 104, 13
+    AUTORADIOBUTTON "&5  Static", ID_STATIC_EQ, 132, 232, 114, 13
+    GROUPBOX        "Prova locale", -1, 11, 260, 348, 62
+    EDITTEXT        ID_SOURCE, 21, 275, 192, 16, ES_READONLY | ES_AUTOHSCROLL
+    PUSHBUTTON      "Apri &WAV…", ID_OPEN, 218, 274, 68, 18
+    PUSHBUTTON      "&Demo", ID_DEMO, 290, 274, 59, 18
+    AUTOCHECKBOX    "&Pareggia RMS (solo demo e WAV)", ID_MATCH, 21, 299, 186, 13, WS_GROUP | WS_TABSTOP
+    PUSHBUTTON      "&Riproduci prova", ID_PLAY, 218, 296, 131, 18
+    LTEXT           "Elaborazione disattivata", ID_STATUS, 14, 331, 210, 35
+    PUSHBUTTON      "&Ferma", ID_STOP, 230, 333, 60, 22
+    PUSHBUTTON      "Chiudi", IDCANCEL, 295, 333, 63, 22
 END

@@ -33,6 +33,7 @@ Engine::Engine(unsigned rate, Settings s)
     spectral_ = targetSpectral_;
     shadow_ = targetShadow_;
     roomMix_ = targetRoom_;
+    staticMix_ = targetStatic_;
     currentTrim_ = targetTrim_;
     volume(s.volume);
     gain_ = targetGain_;
@@ -42,6 +43,7 @@ void Engine::select(Mode mode, float intensity) noexcept {
     targetSpectral_ = mode == Mode::spectral ? unit(intensity) : 0;
     targetShadow_ = mode == Mode::shadow ? unit(intensity) : 0;
     targetRoom_ = mode == Mode::room ? unit(intensity) : 0;
+    targetStatic_ = mode == Mode::staticEq ? unit(intensity) : 0;
     // Mode trims blend independently of intensity, including at intensity zero.
     const auto index = static_cast<size_t>(mode);
     targetTrim_ = trim_[index < trim_.size() ? index : 0];
@@ -72,10 +74,12 @@ Frame Engine::step(Frame in) noexcept {
     spectral_ = approach(spectral_, targetSpectral_, ramp_);
     shadow_ = approach(shadow_, targetShadow_, ramp_);
     roomMix_ = approach(roomMix_, targetRoom_, ramp_);
+    staticMix_ = approach(staticMix_, targetStatic_, ramp_);
     currentTrim_ = approach(currentTrim_, targetTrim_, ramp_);
     gain_ = approach(gain_, targetGain_, ramp_);
     const auto delta = cues_.step(f);
-    const float cue = dominance * (spectral_ * delta.spectral + shadow_ * delta.shadow);
+    const float cue = dominance * (spectral_ * delta.spectral + shadow_ * delta.shadow)
+                    + staticMix_ * delta.staticEq;
     const float mid = 0.5f * (n + f + cue);
     const float direct = mid + rescue * (0.5f * n - mid);
     // Keep the room history current across live switches, including the cancellation guard.

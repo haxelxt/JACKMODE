@@ -9,7 +9,8 @@
 #define ID_SHADOW 108
 #define ID_ROOM 109
 #define ID_MATCH 119
-#define ID_GAIN 110
+#define ID_STATIC_EQ 110
+#define ID_GAIN 120
 #define ID_STATUS 111
 #define ID_PLAY 112
 #define ID_STOP 113

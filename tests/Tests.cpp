@@ -124,6 +124,31 @@ void filters(unsigned rate) {
     }
 }
 
+void staticEq(unsigned rate) {
+    for (auto ear : {Ear::left, Ear::right}) {
+        auto level = [&](float nearAmp, float farAmp, float intensity, Mode mode = Mode::staticEq) {
+            auto data = tone(rate, 3200, nearAmp, farAmp);
+            if (ear == Ear::right) for (auto& f : data) std::swap(f.left, f.right);
+            Engine(rate, {ear, mode, .5f, intensity}).process(data);
+            return rms(std::span(data).last(rate / 10));
+        };
+        const double dry = level(0, .4f, 1, Mode::reference);
+        const double gain = std::pow(10., -10. / 20.);
+        CHECK(std::abs(level(0, .4f, 1) / dry - gain) < .0001);
+        CHECK(std::abs(level(0, .4f, .5f) / dry - (1 + gain) / 2) < .0001);
+        CHECK(level(0, .4f, 0) == dry && level(.4f, 0, 1) == dry);
+        CHECK(std::abs(level(.4f, .4f, 1) / dry - (1 + gain)) < .0001);
+    }
+    Engine engine(rate);
+    auto frames = tone(rate, 3200, 0, .5f);
+    auto block = std::span(frames).first(rate / 10);
+    engine.process(block);
+    engine.select(Mode::staticEq, 1);
+    auto next = std::span(frames).subspan(block.size(), block.size());
+    engine.process(next);
+    CHECK(rms(next.first(100)) > .05 && rms(next.last(100)) < .025);
+}
+
 void room(unsigned rate) {
     const unsigned start = rate / 50;
     for (bool farInput : {false, true}) {
@@ -304,6 +329,7 @@ int main(int argc, char** argv) try {
         else if (name == "routing") routing(rate);
         else if (name == "cancellation") cancellation(rate);
         else if (name == "filters") filters(rate);
+        else if (name == "static") staticEq(rate);
         else if (name == "room") room(rate);
         else if (name == "transitions") transitions(rate);
         else if (name == "protection") protection(rate);

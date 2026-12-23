@@ -20,6 +20,7 @@
 namespace mono {
 namespace {
 constexpr UINT completed = WM_APP + 1;
+static_assert(ID_STATIC_EQ - ID_REF + 1 == modes.size());
 constexpr float levels[]{.1f, .25f, .5f, .75f, 1.f};
 struct Player {
     std::filesystem::path source;
@@ -96,7 +97,7 @@ struct Player {
         streaming = useLive;
         Settings s;
         if (IsDlgButtonChecked(dialog, ID_RIGHT)) s.ear = Ear::right;
-        for (int id = ID_REF; id <= ID_ROOM; ++id)
+        for (int id = ID_REF; id <= ID_STATIC_EQ; ++id)
             if (IsDlgButtonChecked(dialog, id)) s.mode = modes[id - ID_REF];
         const auto level = SendDlgItemMessageW(dialog, ID_GAIN, CB_GETCURSEL, 0, 0);
         if (level < 0 || level >= 5) return;
@@ -128,7 +129,7 @@ INT_PTR CALLBACK process(HWND dialog, UINT message, WPARAM w, LPARAM l) try {
     if (message == WM_INITDIALOG) {
         SetWindowLongPtrW(dialog, DWLP_USER, l);
         CheckRadioButton(dialog, ID_LEFT, ID_RIGHT, ID_LEFT);
-        CheckRadioButton(dialog, ID_REF, ID_ROOM, ID_REF);
+        CheckRadioButton(dialog, ID_REF, ID_STATIC_EQ, ID_REF);
         for (auto label : {L"10 %", L"25 %", L"50 %", L"75 %", L"100 %"})
             SendDlgItemMessageW(dialog, ID_GAIN, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label));
         SendDlgItemMessageW(dialog, ID_GAIN, CB_SETCURSEL, 1, 0);
@@ -176,7 +177,7 @@ INT_PTR CALLBACK process(HWND dialog, UINT message, WPARAM w, LPARAM l) try {
     } else if (id == ID_STOP) {
         player->command.store(Request::stop);
         SetDlgItemTextW(dialog, ID_STATUS, L"Arresto in corso…");
-    } else if (id >= ID_REF && id <= ID_ROOM) {
+    } else if (id >= ID_REF && id <= ID_STATIC_EQ) {
         if (player->command.load() != Request::stop)
             player->command.store(static_cast<Request>(id - ID_REF));
     } else if (!player->worker.joinable()) {
@@ -263,6 +264,9 @@ int testPlayer() {
     ok = ok && state.command == Request::reference && !IsDlgButtonChecked(dialog, ID_ROOM);
     click(ID_ROOM);
     ok = ok && state.command == Request::room && !IsDlgButtonChecked(dialog, ID_REF);
+    click(ID_STATIC_EQ);
+    ok = ok && state.command == Request::staticEq && !IsDlgButtonChecked(dialog, ID_ROOM)
+        && IsDlgButtonChecked(dialog, ID_STATIC_EQ);
     click(ID_STOP);
     ok = ok && state.command == Request::stop;
     MSG msg{};

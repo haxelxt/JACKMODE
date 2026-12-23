@@ -8,10 +8,10 @@
 namespace mono {
 struct Frame { float left{}, right{}; };
 enum class Ear { left, right };
-enum class Mode { reference, spectral, shadow, room };
-inline constexpr std::array modes{Mode::reference, Mode::spectral, Mode::shadow, Mode::room};
+enum class Mode { reference, spectral, shadow, room, staticEq };
+inline constexpr std::array modes{Mode::reference, Mode::spectral, Mode::shadow, Mode::room, Mode::staticEq};
 using Levels = std::array<float, modes.size()>;
-inline constexpr Levels unity{1, 1, 1, 1};
+inline constexpr Levels unity = [] { Levels levels{}; levels.fill(1.f); return levels; }();
 struct Settings {
     Ear ear = Ear::left;
     Mode mode = Mode::reference;
@@ -42,6 +42,7 @@ private:
     float spectral_{}, shadow_{}, gain_{}, fadeIn_{};
     float targetSpectral_{}, targetShadow_{}, targetGain_{};
     float roomMix_{}, targetRoom_{};
+    float staticMix_{}, targetStatic_{};
     float currentTrim_{}, targetTrim_{};
     float previous_{}, dc_{}, dcPole_;
     Analysis analysis_{};

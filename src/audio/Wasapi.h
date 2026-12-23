@@ -3,7 +3,8 @@
 #include <atomic>
 
 namespace mono {
-enum class Request { reference, spectral, shadow, room, stop };
+enum class Request { reference, spectral, shadow, room, staticEq, stop };
+static_assert(static_cast<size_t>(Request::stop) == modes.size());
 struct PlaybackStats {
     unsigned bufferFrames;
     unsigned channels;
