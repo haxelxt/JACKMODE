@@ -1,0 +1,8 @@
+/.tools/
+/build*/
+/out/
+/.vs/
+*.user
+*.wav
+*.WAV
+*.zip

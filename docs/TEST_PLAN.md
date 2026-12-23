@@ -1,0 +1,53 @@
+# Verification record and next experiments
+
+## 0.2 live prototype verification
+
+12/12 Release x64 tests passed. The added live_queue test runs synthetic audio at both rates through the bounded queue and DSP, including drift, overflow, starvation and reset. The dialog test declines then accepts activation using a test-only prompt handler and an in-memory source and sink. It checks channel isolation, the active status and stop command. No Spotify session, physical listening or live end-to-end delay was tested. The check-live command initialized the stereo LC34G55T loopback and PRO X 2 LIGHTSPEED render clients without starting either stream. No system volume changes. SHELL32 is now also imported to open Windows Settings.
+
+## 0.1 Windows run · 2026-12-23
+
+Release x64, Windows 11 build 26300, MSVC 19.44.35230, Windows SDK 10.0.19041.0, CMake 3.31.6. CTest passed 11/11. The native dialog test creates a hidden dialog and checks defaults, ear selection, mode requests and RMS checkbox. It does not evaluate visual layout, screen readers or human listening.
+
+| Test | Scope |
+|---|---|
+| routing | Both inputs separately, both ears, all three modes, exact unused-channel silence in 2/6/8 output buffers |
+| cancellation | Anti-phase retention, mid/side powers, recovery to correlated mono |
+| filters | 3200 Hz rejection, 9 kHz attenuation, low-frequency and identical-channel preservation |
+| transitions | Mode and mute transitions, terminal zero and consistent startup fade at two volumes |
+| protection | Invalid rate, NaN, infinity, large inputs, DC decay, peak clamp |
+| blocks | Same output with whole clip and irregular final block |
+| match | RMS parity on a known tone, no boost, silence |
+| wave, malformed | PCM and float, extensible, mono expansion, PCM16 export, no replacement, padding, malformed chunk sizes and fields |
+| dialog, cli | Native controls, demo creation, distinct matched renders, invalid options and original-file integrity |
+
+Run the build procedure in the README. MonoSpace.exe check separately sent only zeros at both rates through shared WASAPI on the default eight-channel endpoint (mask 1599). MMCSS was active. Buffer capacities were 1036 and 1056 frames respectively. No empty-queue events were observed in the two 250 ms runs. These are capacities and short smoke tests. Physical channel isolation, switching under load and end-to-end delay remain unverified.
+
+Release import inspection with dumpbin /dependents found only ole32, AVRT, COMDLG32, USER32 and KERNEL32. No external DSP host or separately installed MSVC runtime is required by these imports. A clean-machine test is still required.
+
+### Sample throughput run
+
+mono_bench times 10,000 calls after 100 warm-ups per condition on a repeated 128-frame stereo block with stronger right input. Values below are elapsed microseconds per block. Scheduling and timer noise affect the results.
+
+| Rate | Mode | Mean | p99 | Max |
+|---|---|---:|---:|---:|
+| 44100 | Reference | 3.21 | 4.5 | 15.7 |
+| 44100 | Spectral | 3.19 | 3.2 | 13.1 |
+| 44100 | Shadow | 3.19 | 3.2 | 14.5 |
+| 48000 | Reference | 3.19 | 3.2 | 9.0 |
+| 48000 | Spectral | 3.20 | 3.2 | 15.0 |
+| 48000 | Shadow | 3.20 | 3.2 | 8.6 |
+
+No explicit DSP lookahead. CPU time per block was below the 5 ms target on this run. Block duration, filter phase delay, system queues and driver/transport latency are separate quantities. The wired added-latency target below 20 ms remains untested.
+
+## Release gates still open
+
+1. Measure impulse offset relative to an unprocessed path with external wired instrumentation. Report median, p95 and worst-case over rates, device periods and CPU load. Measure Bluetooth separately by codec and profile. No automatic recording of user content.
+2. Verify actual left/right isolation with synthetic signals, Windows mono and enhancements on/off, USB, analog and wireless endpoints. Verify resume, disconnect, hotplug, output changes, default-role changes, underruns, overflow, clock skew and a long soak. Check process termination and safe route recovery once system routing exists.
+3. Test shared browser, streaming, voice, game and system sounds individually with exact versions and routes. Record bypasses for exclusive, ASIO, offload, pinned and protected streams. No compatibility claim without evidence.
+4. Check keyboard navigation, Narrator, visual scaling and contrast. Test on a clean Windows x64 installation without development tools. Check future installer rollback and signed driver removal in an isolated test system.
+
+## Blinded perceptual protocol for Phase 2
+
+Obtain consent. Start at a low comfortable level. Stop on discomfort. Separate feedback training from evaluation. Counterbalance algorithms and include arithmetic mono and protected Reference Mono. Randomize a balanced left/center/right set with no visible target, independent level variation, equal envelopes and held-out recordings. Include untrained participants or a pre-training baseline, retest on another day and log training exposure. Report results per listener and sound class.
+
+Record target, response, condition, seed, clip ID, reaction time and independent ratings for naturalness, fatigue, externalization and lateralization. Export CSV/JSON summaries without audio. Report a confusion matrix, accuracy with uncertainty against 1/3 chance and paired changes against mono. For known 360° targets use shortest circular error and front/back confusions. Do not equate label accuracy with real-world localization. Retain null results and track adverse effects. No participant tests have been run.

@@ -1,0 +1,9 @@
+# Dependency and rights inventory
+
+Phase 1 contains original C++ and CMake code. No third-party source, audio, HRIR, plugin, driver or test framework is bundled. No public license for MonoSpace has been chosen by its owner.
+
+- [CMake and CTest](https://cmake.org/licensing/) are BSD-licensed build tools. Use the installed or locally unpacked tools only. Native CTest executables avoid downloading packages during configuration. [GoogleTest](https://github.com/google/googletest/blob/main/LICENSE) is a possible BSD-licensed future test dependency.
+- Visual Studio Build Tools and Windows SDK are development tools under Microsoft terms. WASAPI and COM are Windows system APIs. MSVC Release uses the static runtime. Check [redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) before distributing builds.
+- [Equalizer APO](https://sourceforge.net/projects/equalizerapo/) lists GPLv2, with a v2-or-later notice in FilterEngine.cpp. No copying or linking. [HeSuVi source](https://sourceforge.net/projects/hesuvi/files/source/) and response files have no redistribution terms verified here. Treat separately and do not bundle.
+- [SysVAD and SwapAPO](https://github.com/microsoft/Windows-driver-samples/blob/main/LICENSE) are in the MS-PL sample repository. Review file headers, notice retention and source/binary conditions before adapting any future driver. [VB-CABLE](https://shop.vb-audio.com/en/win-apps/11-vb-cable.html) is vendor donationware with licensing conditions, not a redistributable dependency here.
+- [libmysofa](https://github.com/hoene/libmysofa/blob/main/LICENSE) has BSD-style terms for code. Check each SOFA dataset and attribution independently. [OpenAL Soft](https://github.com/kcat/openal-soft) identifies LGPL licensing. Neither is used. No GUI framework selected. Review module-specific obligations before choosing Qt or JUCE.
