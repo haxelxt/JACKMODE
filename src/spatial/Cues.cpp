@@ -22,16 +22,21 @@ Cues::Cues(unsigned rate) {
     peakA2_ = (1 - alpha / a) * scale;
 }
 
-Cues::Delta Cues::step(float far) noexcept {
-    const auto clean = [](float x) { return std::abs(x) < 1e-20f ? 0.f : x; };
-    low_ = clean(low_ + (1 - pole_) * (far - low_));
-    // Unity outside the rejection band. Transposed direct form II.
-    const float notch = b0_ * far + z1_;
-    z1_ = clean(b1_ * (far - notch) + z2_);
-    z2_ = clean(b0_ * far - a2_ * notch);
+static float clean(float x) noexcept { return std::abs(x) < 1e-20f ? 0.f : x; }
+
+Cues::Bands Cues::bands(History& h, float input) const noexcept {
+    h.low = clean(h.low + (1 - pole_) * (input - h.low));
+    const float notch = b0_ * input + h.z1;
+    h.z1 = clean(b1_ * (input - notch) + h.z2);
+    h.z2 = clean(b0_ * input - a2_ * notch);
+    // Complements of the notch and low-pass are a band-pass and a high-pass.
+    return {input - notch, input - h.low};
+}
+
+Cues::Delta Cues::step(float nearInput, float far) noexcept {
     const float peak = peakB0_ * far + peakZ1_;
     peakZ1_ = clean(peakB1_ * (far - peak) + peakZ2_);
     peakZ2_ = clean(peakB2_ * far - peakA2_ * peak);
-    return {0.72f * (notch - far), 0.78f * (low_ - far), peak - far};
+    return {bands(near_, nearInput), bands(far_, far), peak - far};
 }
 }

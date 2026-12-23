@@ -40,6 +40,7 @@ Engine::Engine(unsigned rate, Settings s)
 }
 
 void Engine::select(Mode mode, float intensity) noexcept {
+    selected_ = mode;
     targetSpectral_ = mode == Mode::spectral ? unit(intensity) : 0;
     targetShadow_ = mode == Mode::shadow ? unit(intensity) : 0;
     targetRoom_ = mode == Mode::room ? unit(intensity) : 0;
@@ -64,7 +65,17 @@ Frame Engine::step(Frame in) noexcept {
     track(cross_, n * f);
     const float power = nearPower_ + farPower_;
     const float rho = std::clamp(cross_ / std::sqrt(nearPower_ * farPower_ + 1e-24f), -1.f, 1.f);
-    const float dominance = unit((farPower_ - nearPower_) / (power + 1e-12f));
+    const auto delta = cues_.step(n, f);
+    auto bandDominance = [&](BandPower& band, float nearSample, float farSample) {
+        track(band.nearEnergy, nearSample * nearSample);
+        track(band.farEnergy, farSample * farSample);
+        return unit((band.farEnergy - band.nearEnergy) / (band.farEnergy + band.nearEnergy + 1e-12f));
+    };
+    const float spectralD = bandDominance(spectralPower_, delta.nearBands.spectral, delta.farBands.spectral);
+    const float shadowD = bandDominance(shadowPower_, delta.nearBands.shadow, delta.farBands.shadow);
+    const float dominance = selected_ == Mode::spectral ? spectralD :
+                            selected_ == Mode::shadow ? shadowD :
+                            unit((farPower_ - nearPower_) / (power + 1e-12f));
     // Require both negative correlation and a deep mid-energy loss.
     const float rescue = unit((-rho - 0.6f) / 0.35f)
                        * unit((-2 * cross_ / (power + 1e-12f) - 0.75f) / 0.23f);
@@ -77,8 +88,8 @@ Frame Engine::step(Frame in) noexcept {
     staticMix_ = approach(staticMix_, targetStatic_, ramp_);
     currentTrim_ = approach(currentTrim_, targetTrim_, ramp_);
     gain_ = approach(gain_, targetGain_, ramp_);
-    const auto delta = cues_.step(f);
-    const float cue = dominance * (spectral_ * delta.spectral + shadow_ * delta.shadow)
+    const float cue = -0.72f * spectral_ * spectralD * delta.farBands.spectral
+                    - 0.78f * shadow_ * shadowD * delta.farBands.shadow
                     + staticMix_ * delta.staticEq;
     const float mid = 0.5f * (n + f + cue);
     const float direct = mid + rescue * (0.5f * n - mid);

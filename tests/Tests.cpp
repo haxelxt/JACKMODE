@@ -124,6 +124,38 @@ void filters(unsigned rate) {
     }
 }
 
+void bands(unsigned rate) {
+    for (auto ear : {Ear::left, Ear::right}) for (auto mode : {Mode::spectral, Mode::shadow}) {
+        const float hz = mode == Mode::spectral ? 3200.f : 9000.f;
+        auto input = tone(rate, 500, .3f, .3f);
+        const auto farTone = tone(rate, hz, .15f, .15f);
+        for (size_t i = 0; i < input.size(); ++i)
+            (ear == Ear::left ? input[i].right : input[i].left) += farTone[i].left;
+        auto amplitude = [&](Mode m) {
+            auto data = input;
+            Engine engine(rate, {ear, m});
+            engine.process(data);
+            if (m == mode) CHECK(engine.analysis().farDominance > .5f);
+            // Project the last 100 ms onto both quadratures, excluding startup.
+            double x = 0, y = 0;
+            auto tail = std::span(data).last(rate / 10);
+            for (size_t i = 0; i < tail.size(); ++i) {
+                const double angle = 2 * std::numbers::pi * hz * static_cast<double>(i) / rate;
+                const double sample = tail[i].left + tail[i].right;
+                x += sample * std::cos(angle);
+                y += sample * std::sin(angle);
+            }
+            return 2 * std::hypot(x, y) / static_cast<double>(tail.size());
+        };
+        const double reference = amplitude(Mode::reference);
+        CHECK(reference > .029 && reference < .031);
+        const double db = 20 * std::log10(amplitude(mode) / reference);
+        std::cout << rate << " Hz " << (ear == Ear::left ? "left " : "right ")
+                  << hz << " Hz component: " << db << " dB\n";
+        CHECK(db <= (mode == Mode::spectral ? -7. : -3.));
+    }
+}
+
 void staticEq(unsigned rate) {
     for (auto ear : {Ear::left, Ear::right}) {
         auto level = [&](float nearAmp, float farAmp, float intensity, Mode mode = Mode::staticEq) {
@@ -330,6 +362,7 @@ int main(int argc, char** argv) try {
         else if (name == "cancellation") cancellation(rate);
         else if (name == "filters") filters(rate);
         else if (name == "static") staticEq(rate);
+        else if (name == "bands") bands(rate);
         else if (name == "room") room(rate);
         else if (name == "transitions") transitions(rate);
         else if (name == "protection") protection(rate);

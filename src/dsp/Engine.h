@@ -39,6 +39,9 @@ private:
     Levels trim_;
     float smoothing_, ramp_;
     float nearPower_{}, farPower_{}, cross_{};
+    struct BandPower { float nearEnergy{}, farEnergy{}; };
+    BandPower spectralPower_, shadowPower_;
+    Mode selected_{};
     float spectral_{}, shadow_{}, gain_{}, fadeIn_{};
     float targetSpectral_{}, targetShadow_{}, targetGain_{};
     float roomMix_{}, targetRoom_{};
