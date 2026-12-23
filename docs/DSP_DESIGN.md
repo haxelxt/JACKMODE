@@ -2,11 +2,12 @@
 
 ## Signal contract
 
-Engine consumes in-place float32 L/R frames at 44100 or 48000 Hz. One owner updates parameters between blocks. Cues is the stateful spatial stage. Replace its filter implementation through the step contract without changing the player. Engine does not include UI, file or OS code. Allocation, decoding, coefficient setup, optional RMS analysis and WASAPI negotiation happen before rendering. Processing uses fixed state, no locks, no lookahead, no file or network operations. A separate atomic request carries mode or stop to the render thread.
+Engine consumes in-place float32 L/R frames at 44100 or 48000 Hz. One owner updates parameters between blocks. Cues keeps filter histories and Room keeps reflection histories. Allocation, decoding, coefficient setup, optional RMS analysis and WASAPI negotiation happen before rendering. Processing uses fixed state without locks, FFT, lookahead, file or network operations. PlaybackControl carries a mode or stop request and a separate volume target in lock-free atomics. The render thread reads them between blocks for finite and live playback.
 
 - Map the selected ear to near input n and the opposite to far input f. Zero nonfinite and tiny inputs, clamp to ±1. The input labels are mix channels, not independent sources.
 - Track exponentially weighted N = E[n²], F = E[f²] and C = E[nf] with a 12 ms time constant. Mid and side powers are (N + F ± 2C)/4. Zero-lag correlation is C divided by sqrt(NF + 1e-24). The side signal contains differences of both inputs.
-- Far dominance D = clamp((F − N)/(F + N + 1e-12), 0, 1). Equal channels at steady state receive no cue. A louder source can color shared material in the same time window. Equal-energy independent signals can evade the cue. A broadband balance estimate cannot separate speech, stems, positions or reverberation.
+- Use full-band power and correlation for the cancellation guard in every mode. Separately track each channel's band powers with the same 12 ms time constant. Compute D = clamp((Fband − Nband)/(Fband + Nband + 1e-12), 0, 1) independently for each adaptive mode. Analysis.farDominance reports D for the selected adaptive mode and the broadband ratio otherwise.
+- For Spectral, subtract the 3200 Hz notch output from the input to obtain a band-pass. For Shadow, subtract the 1800 Hz low-pass output from the input to obtain a high-pass. Use identical filters with separate histories on the two channels. Only the far-channel residual enters the mix. Equal band powers give zero adaptive cue. A louder source in the same band can still color shared material.
 
 ## Algorithms
 
@@ -17,7 +18,9 @@ Spectral Encoding and Head Shadow add D times intensity times a filtered differe
 - **Spectral Encoding** · 28% dry plus 72% second-order notch at 3200 Hz, Q 1.15. Coefficients are normalized with alpha = sin(w)/(2Q), w = 2πf0/sampleRate.
 - **Head Shadow** · 22% dry plus 78% one-pole low-pass with pole exp(−2π·1800/sampleRate). This is a fixed spectral approximation, without measured HRIR or directional geometry.
 
-Both filters keep running so switching does not reset state. Mode weights and trim slew by at most 1/(0.010·rate) per sample. Startup and finite-stream ending fades last about 10 ms each. Normal stop schedules an ending fade. Abrupt device failure may prevent it. An 8 Hz DC blocker precedes the 0.8 headroom multiplier, volume, fade-in, optional attenuation and ±0.95 sample clamp. The final fade cannot increase peaks. A hard clamp can distort transients. True-peak metering and loudness calibration are pending. Reference is a mono bypass of coloration. The unselected output is exactly zero in app buffers.
+**Static** uses an RBJ peaking EQ on f alone at 3200 Hz, −10 dB, Q 1.15. With w and alpha as above and A = 10^(−10/40), the numerator is [1 + alpha·A, −2 cos(w), 1 − alpha·A] and the denominator is [1 + alpha/A, −2 cos(w), 1 − alpha/A]. Normalize both by the first denominator coefficient. Before cancellation rescue, the mix is 0.5·n + 0.5·((1 − intensity)·f + intensity·EQ(f)). This can color centered audio even when D is zero.
+
+All filters keep running through switches. Mode weights, volume and trim slew by at most 1/(0.010·rate) per sample. Startup and finite-stream ending fades last about 10 ms each. Normal stop schedules an ending fade. Abrupt device failure may prevent it. An 8 Hz DC blocker precedes the 0.8 headroom multiplier, volume, fade-in, optional attenuation and ±0.95 sample clamp. The final fade cannot increase peaks. A hard clamp can distort transients. True-peak metering and loudness calibration are pending. Reference is a mono bypass of coloration. The unselected output is exactly zero in app buffers.
 
 ## Stanza · early reflections
 
@@ -34,6 +37,6 @@ The delays and gains are experimental presets. There is no measured room respons
 
 ## Comparison
 
-matchLevels runs each algorithm across the whole input, accumulates squared output in double precision and applies sqrt(minimum energy / mode energy). Silence or near-zero energy leaves trims at unity. Source data is never modified during measurement. Trims never raise gain. Matching is approximate when limiting or switching and cannot compensate for hearing sensitivity or time-local differences. No automatic hearing-loss compensation.
+For demo and WAV, matchLevels runs all five algorithms across the whole input, accumulates squared output in double precision and applies sqrt(minimum energy / mode energy). Silence or near-zero energy leaves trims at unity. Source data is never modified during measurement. Trims never raise gain. A volume change during playback leaves these initial trims unchanged. Matching is approximate when limiting or switching and cannot compensate for hearing sensitivity or time-local differences. Live playback always uses unity trims.
 
 The WAV player maps only front L/R on 2-, 6- and 8-channel Windows layouts and writes zero to all other slots. Windows handles shared-mode rate conversion. This does not decode surround inputs. The event thread uses MMCSS Audio when available. It counts events with no queued frames before completion. This is diagnostic information, not a dropout detector. Loss of device or a 2 s event timeout aborts playback. No automatic switching is attempted.

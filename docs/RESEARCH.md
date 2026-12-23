@@ -35,4 +35,6 @@ Other open projects reviewed for design options include [VisualAudioOverlay](htt
 
 ## Experiments worth funding next
 
+Compare Static, adaptive Spectral and Reference on the same passages with centered speech and an independent lateral event. Include cases with little energy near 3200 Hz. Ask listeners to identify the original pan and separately rate speech clarity and timbre. The [measured attenuation](TEST_PLAN.md) describes the electrical signal only.
+
 Test whether a personalized notch carries category information at a lower cost to central speech than broad head-shadow filtering. Measure novel stimuli and repeated days separately. Then test a small bank of single-receiver HRIRs at ±90°, ±45° and 0° with rear controls. Compare direct FIR with partitioned convolution and measure delay before adding reflections or phase changes. Reject an algorithm if recognition depends on loudness alone or speech quality deteriorates. Defer machine learning until held-out improvement over deterministic rules can be measured. See [test plan](TEST_PLAN.md) and [licenses](THIRD_PARTY_LICENSES.md).

@@ -2,11 +2,17 @@
 
 The local player decodes a WAV or synthesizes a demo in memory, optionally analyzes levels, then processes it through the same DSP for WAV export or [shared WASAPI rendering](https://learn.microsoft.com/en-us/windows/win32/coreaudio/rendering-a-stream). No microphone, recording service, installation or registry changes.
 
-## Optional live experiment in 0.2
+## Optional preset export
+
+`MonoSpace export-apo <file> --ear left|right` creates a new text file exclusively at the chosen path. It writes the opposite channel's Static EQ and a stereo copy matrix. The command runs without opening audio devices, loading Equalizer APO or editing any installation. The preset omits MonoSpace's cancellation rescue, gain stages, DC blocker, fades and limiter. The inline APO discussed in option A below is a separate possible future system component.
+
+## Optional live experiment
 
 Option C is available only as a two-device experiment. The user manually moves an app to a physically silent stereo output in the [Windows mixer](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings). Physical silence must be confirmed by the listener. Windows loopback does not suppress the original. Capture starts only on confirmation and includes all shared audio routed to that source. No audio is persisted. Keep the system default on the headphones. Endpoint IDs must differ, and a default change before activation requires refresh. Streaming uses explicit endpoint IDs. A device error stops the stream without intentional rerouting. Windows may independently reroute applications. On exit restore the app's original output manually. MonoSpace never sets device volume, session mute or default devices.
 
-The render event drives polling of the other endpoint's loopback packets. A bounded 8192-frame queue targets 20 ms of fill before consumption. Linear interpolation corrects slow drift by at most 0.2%. Overflow drops stale data and starvation returns silence pending refill. WASAPI handles rate conversion at the output. This experiment is unsuitable for a single endpoint and has no low-latency guarantee. Per-file RMS matching applies to finite sources only.
+The render event drives polling of the other endpoint's loopback packets. A bounded 8192-frame queue targets at least 20 ms of fill before consumption. Linear interpolation corrects slow drift by at most 0.2%. Overflow drops stale data. WASAPI handles rate conversion at the output. This experiment requires two endpoints and has no low-latency guarantee. The confirmation dialog explains that RMS matching only applies to demo and WAV.
+
+On DATA_DISCONTINUITY, LiveQueue discards the old buffer. On underrun, it renders the valid prefix of the block. In both cases the last rendered sample decays linearly to zero over about 4 ms. This envelope runs after DSP so residual filter output and room reflections cannot break silence. New data waits in the queue until fade-out and refill complete. A second 4 ms ramp fades in the resumed output. Ramp state persists across render events, even with immediate refill. A pending stop shortens the fade to fit the remaining frames.
 
 ## Options for Phase 4
 

@@ -1,14 +1,34 @@
 # Verification record and next experiments
 
+## Static and live controls · 2026-12-23
+
+The starting Stanza build passed 13/13 tests. The updated Windows x64 Release build passed 17/17 with `scripts\build.cmd`. Run `mono_tests.exe bands` from the Release directory to print the measured changes. DSP tests run at both supported rates.
+
+| Test | Coverage |
+|---|---|
+| static | Far-only gain at 3200 Hz for full, half and zero intensity, unmodified near input, centered input at zero dominance, both ears and a transition from Reference |
+| bands | 500 Hz at amplitude 0.3 on both inputs plus a far-only tone at amplitude 0.15. Compare its amplitude with Reference using sine and cosine projections over the final 100 ms of a 250 ms clip. No RMS matching. |
+| volume | Change the atomic target up and down between blocks and check the sample ramp against a full-volume render |
+| live_fades | Exercise the reset used for DATA_DISCONTINUITY and a mid-block underrun, each with immediate and delayed refill. Check a split fade-out, silence, split fade-in, inactive channel and stop during recovery. |
+
+| Far tone and mode | Threshold vs Reference | 44.1 kHz | 48 kHz |
+|---|---|---|---|
+| 3200 Hz · Spectral | ≤ −7 dB | −8.58 dB | −8.57 dB |
+| 9000 Hz · Shadow | ≤ −3 dB | −4.59 dB | −4.64 dB |
+
+Left and right selections gave the same ratios. Routing, cancellation, block splitting, RMS and distinct CLI renders cover all five modes. The hidden dialog checks Static selection, live volume changes and the RMS notice with the local checkbox retained. CLI tests compare both exported text files with the expected channel, filter and copy lines, reject invalid arguments and verify existing files survive.
+
+On one run of the 128-frame benchmark, mean DSP time across the five modes and two rates ranged from 5.49 to 6.00 µs per block. The largest observed p99 was 11.3 µs. This excludes device latency. No physical listening, external channel measurements, actual WASAPI packet loss or preset loading in Equalizer APO was tested for this revision.
+
 ## 0.3 Stanza · 2026-12-23
 
-Release x64 passed 13/13 tests. At 44.1 and 48 kHz, the room test checks direct onset, five delayed arrivals per input, decay, centered input, zero intensity and switching with recent history. Routing, cancellation, block splitting, RMS matching and CLI export cover all four modes. The hidden dialog starts a simulated live session in Stanza and switches to Reference and back. The separate check-live command initialized LC34G55T and PRO X 2 LIGHTSPEED without streaming. No listening result for Stanza yet.
+Release x64 passed 13/13 tests. At 44.1 and 48 kHz, the room test checks direct onset, five delayed arrivals per input, decay, centered input, zero intensity and switching with recent history. Routing, cancellation, block splitting, RMS matching and CLI export covered the four modes available at the time. The hidden dialog started a simulated live session in Stanza and switched to Reference and back. The separate check-live command initialized both endpoints without streaming. No listening result for Stanza yet.
 
 On the 128-frame benchmark Stanza took 4.35 µs on average at 44.1 kHz and 4.34 µs at 48 kHz. The p99 was 4.4 µs for each. These times measure DSP work only.
 
 ## 0.2 live prototype verification
 
-12/12 Release x64 tests passed. The added live_queue test runs synthetic audio at both rates through the bounded queue and DSP, including drift, overflow, starvation and reset. The dialog test declines then accepts activation using a test-only prompt handler and an in-memory source and sink. It checks channel isolation, the active status and stop command. No Spotify session, physical listening or live end-to-end delay was tested. The check-live command initialized the stereo LC34G55T loopback and PRO X 2 LIGHTSPEED render clients without starting either stream. No system volume changes. SHELL32 is now also imported to open Windows Settings.
+12/12 Release x64 tests passed. The added live_queue test runs synthetic audio at both rates through the bounded queue and DSP, including drift, overflow, starvation and reset. The dialog test declines then accepts activation using a test-only prompt handler and an in-memory source and sink. It checks channel isolation, the active status and stop command. No Spotify session, physical listening or live end-to-end delay was tested. The check-live command initialized the stereo loopback and headphone render clients without starting either stream. No system volume changes. SHELL32 is now also imported to open Windows Settings.
 
 ### First informal live listening report · 2026-12-23
 

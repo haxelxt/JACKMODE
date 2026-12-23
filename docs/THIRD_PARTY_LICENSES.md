@@ -1,6 +1,6 @@
 # Dependency and rights inventory
 
-Phase 1 contains original C++ and CMake code. No third-party source, audio, HRIR, plugin, driver or test framework is bundled. No public license for MonoSpace has been chosen by its owner.
+Phase 1 contains original C++ and CMake code. No third-party source, audio, HRIR, plugin, driver or test framework is bundled. The optional Equalizer APO export writes four lines of configuration text with no imported implementation or runtime dependency. No public license for MonoSpace has been chosen by its owner.
 
 - [CMake and CTest](https://cmake.org/licensing/) are BSD-licensed build tools. Use the installed or locally unpacked tools only. Native CTest executables avoid downloading packages during configuration. [GoogleTest](https://github.com/google/googletest/blob/main/LICENSE) is a possible BSD-licensed future test dependency.
 - Visual Studio Build Tools and Windows SDK are development tools under Microsoft terms. WASAPI and COM are Windows system APIs. MSVC Release uses the static runtime. Check [redistribution terms](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files) before distributing builds.
