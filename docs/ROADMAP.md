@@ -1,5 +1,7 @@
 # Roadmap
 
+0.3 adds Stanza as an opt-in early reflection experiment after an informal negative live listening report for all three original modes. Perceptual validation remains open.
+
 0.2 adds a separate opt-in two-device WASAPI experiment before Phase 4. It requires manual per-app routing to a physically silent second endpoint. System-wide interception, automatic restoration and a signed virtual device remain pending.
 
 | Phase | Status | Exit criteria and next work |

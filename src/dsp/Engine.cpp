@@ -23,7 +23,7 @@ unsigned checkedRate(unsigned rate) {
 }
 
 Engine::Engine(unsigned rate, Settings s)
-    : ear_(s.ear), cues_(checkedRate(rate)), trim_(s.trim) {
+    : ear_(s.ear), cues_(checkedRate(rate)), room_(rate), trim_(s.trim) {
     for (auto& level : trim_) level = unit(level);
     const float dt = 1.f / static_cast<float>(rate);
     smoothing_ = 1 - std::exp(-dt / 0.012f);
@@ -32,6 +32,7 @@ Engine::Engine(unsigned rate, Settings s)
     select(s.mode, s.intensity);
     spectral_ = targetSpectral_;
     shadow_ = targetShadow_;
+    roomMix_ = targetRoom_;
     currentTrim_ = targetTrim_;
     volume(s.volume);
     gain_ = targetGain_;
@@ -40,9 +41,10 @@ Engine::Engine(unsigned rate, Settings s)
 void Engine::select(Mode mode, float intensity) noexcept {
     targetSpectral_ = mode == Mode::spectral ? unit(intensity) : 0;
     targetShadow_ = mode == Mode::shadow ? unit(intensity) : 0;
+    targetRoom_ = mode == Mode::room ? unit(intensity) : 0;
     // Mode trims blend independently of intensity, including at intensity zero.
-    const auto index = mode == Mode::spectral ? 1u : mode == Mode::shadow ? 2u : 0u;
-    targetTrim_ = trim_[index];
+    const auto index = static_cast<size_t>(mode);
+    targetTrim_ = trim_[index < trim_.size() ? index : 0];
 }
 
 void Engine::volume(float target) noexcept { targetGain_ = unit(target); }
@@ -69,12 +71,16 @@ Frame Engine::step(Frame in) noexcept {
 
     spectral_ = approach(spectral_, targetSpectral_, ramp_);
     shadow_ = approach(shadow_, targetShadow_, ramp_);
+    roomMix_ = approach(roomMix_, targetRoom_, ramp_);
     currentTrim_ = approach(currentTrim_, targetTrim_, ramp_);
     gain_ = approach(gain_, targetGain_, ramp_);
     const auto delta = cues_.step(f);
     const float cue = dominance * (spectral_ * delta.spectral + shadow_ * delta.shadow);
     const float mid = 0.5f * (n + f + cue);
-    const float mix = mid + rescue * (0.5f * n - mid);
+    const float direct = mid + rescue * (0.5f * n - mid);
+    // Keep the room history current across live switches, including the cancellation guard.
+    const float wet = room_.step(n, f * (1 - rescue));
+    const float mix = direct + roomMix_ * (wet - .06f * direct);
     dc_ = mix - previous_ + dcPole_ * dc_;
     if (std::abs(dc_) < 1e-20f) dc_ = 0;
     previous_ = mix;
@@ -96,8 +102,8 @@ void Engine::process(std::span<Frame> frames, size_t remaining) noexcept {
 }
 
 Levels matchLevels(std::span<const Frame> source, unsigned rate, Settings settings) {
-    settings.trim = {1, 1, 1};
-    std::array<double, 3> energy{};
+    settings.trim = unity;
+    std::array<double, modes.size()> energy{};
     for (size_t i = 0; i < modes.size(); ++i) {
         settings.mode = modes[i];
         Engine engine(rate, settings);
@@ -114,7 +120,7 @@ Levels matchLevels(std::span<const Frame> source, unsigned rate, Settings settin
         }
     }
     const double lowest = *std::min_element(energy.begin(), energy.end());
-    Levels trims{1, 1, 1};
+    Levels trims = unity;
     if (lowest > 1e-18)
         for (size_t i = 0; i < trims.size(); ++i)
             trims[i] = static_cast<float>(std::sqrt(lowest / energy[i]));

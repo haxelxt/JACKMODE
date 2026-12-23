@@ -7,7 +7,8 @@
 #define ID_REF 106
 #define ID_SPECTRAL 107
 #define ID_SHADOW 108
-#define ID_MATCH 109
+#define ID_ROOM 109
+#define ID_MATCH 119
 #define ID_GAIN 110
 #define ID_STATUS 111
 #define ID_PLAY 112

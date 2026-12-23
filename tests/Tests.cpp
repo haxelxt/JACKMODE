@@ -116,12 +116,56 @@ void filters(unsigned rate) {
         auto input = tone(rate, 3200, .4f, r);
         auto baseline = input;
         Engine(rate).process(baseline);
-        for (auto mode : modes) {
+        for (auto mode : {Mode::reference, Mode::spectral, Mode::shadow}) {
             auto data = input;
             Engine(rate, {Ear::left, mode}).process(data);
             for (size_t i = 0; i < data.size(); ++i) CHECK(data[i].left == baseline[i].left);
         }
     }
+}
+
+void room(unsigned rate) {
+    const unsigned start = rate / 50;
+    for (bool farInput : {false, true}) {
+        Frames impulse(rate / 8);
+        impulse[start] = farInput ? Frame{0, .8f} : Frame{.8f, 0};
+        auto dry = impulse;
+        Engine(rate).process(dry);
+        auto bypass = impulse;
+        Engine(rate, {Ear::left, Mode::room, .5f, 0}).process(bypass);
+        auto wet = impulse;
+        Engine(rate, {Ear::left, Mode::room}).process(wet);
+        const auto times = farInput ? std::array{76u, 128u, 199u, 282u, 367u}
+                                    : std::array{52u, 107u, 163u, 249u, 331u};
+        const auto offset = [=](unsigned t) { return start + (rate * t + 5000) / 10000; };
+        CHECK(wet[start].left > .14f);
+        for (size_t i = 0; i < wet.size(); ++i) {
+            CHECK(bypass[i].left == dry[i].left && wet[i].right == 0);
+            if (i < offset(times.front()))
+                CHECK(std::abs(wet[i].left - .94f * dry[i].left) < 1e-6f);
+        }
+        for (auto t : times) CHECK(wet[offset(t)].left > .005f);
+        CHECK(rms(std::span(wet).last(rate / 50)) < .00001);
+
+        // A switch during silence must use recent audio history and fade back out.
+        Engine switched(rate);
+        auto frames = std::span(impulse);
+        switched.process(frames.first(start + 1));
+        switched.select(Mode::room, 1);
+        const auto cut = offset(times[1]) + 1;
+        switched.process(frames.subspan(start + 1, cut - start - 1));
+        CHECK(impulse[cut-1].left > .01f);
+        switched.select(Mode::reference, 1);
+        switched.process(frames.subspan(cut));
+        CHECK(std::abs(impulse[offset(times.back())].left) < .001f);
+    }
+    // Centered material must also receive reflections.
+    auto center = tone(rate, 723, .4f, .4f);
+    auto dry = center;
+    Engine(rate).process(dry);
+    Engine(rate, {Ear::left, Mode::room}).process(center);
+    for (size_t i = 0; i < center.size(); ++i) center[i].left -= .94f * dry[i].left;
+    CHECK(rms(center) > .005);
 }
 
 void transitions(unsigned rate) {
@@ -161,10 +205,10 @@ void protection(unsigned rate) {
     CHECK(rms(frames) == 0);
 }
 
-void blocks(unsigned rate) {
+void blocks(unsigned rate, Mode mode) {
     auto a = tone(rate, 1733, .15f, .5f);
     auto b = a;
-    Engine full(rate, {Ear::left, Mode::shadow});
+    Engine full(rate, {Ear::left, mode});
     Engine split = full;
     full.process(a, a.size());
     for (size_t i = 0; i < b.size(); i += 127)
@@ -260,9 +304,10 @@ int main(int argc, char** argv) try {
         else if (name == "routing") routing(rate);
         else if (name == "cancellation") cancellation(rate);
         else if (name == "filters") filters(rate);
+        else if (name == "room") room(rate);
         else if (name == "transitions") transitions(rate);
         else if (name == "protection") protection(rate);
-        else if (name == "blocks") blocks(rate);
+        else if (name == "blocks") { for (auto mode : modes) blocks(rate, mode); }
         else if (name == "match") match(rate);
         else if (name == "wave") wave(rate);
         else if (name == "malformed") malformed(rate);

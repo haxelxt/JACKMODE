@@ -1,5 +1,6 @@
 #pragma once
 #include "spatial/Cues.h"
+#include "spatial/Room.h"
 #include <array>
 #include <cstdint>
 #include <span>
@@ -7,15 +8,16 @@
 namespace mono {
 struct Frame { float left{}, right{}; };
 enum class Ear { left, right };
-enum class Mode { reference, spectral, shadow };
-inline constexpr std::array modes{Mode::reference, Mode::spectral, Mode::shadow};
-using Levels = std::array<float, 3>;
+enum class Mode { reference, spectral, shadow, room };
+inline constexpr std::array modes{Mode::reference, Mode::spectral, Mode::shadow, Mode::room};
+using Levels = std::array<float, modes.size()>;
+inline constexpr Levels unity{1, 1, 1, 1};
 struct Settings {
     Ear ear = Ear::left;
     Mode mode = Mode::reference;
     float volume = 0.5f;
     float intensity = 1.f;
-    Levels trim{1, 1, 1};
+    Levels trim = unity;
 };
 struct Analysis {
     float midPower, sidePower, correlation, farDominance, rescue;
@@ -33,11 +35,13 @@ private:
     Frame step(Frame input) noexcept;
     Ear ear_;
     Cues cues_;
+    Room room_;
     Levels trim_;
     float smoothing_, ramp_;
     float nearPower_{}, farPower_{}, cross_{};
     float spectral_{}, shadow_{}, gain_{}, fadeIn_{};
     float targetSpectral_{}, targetShadow_{}, targetGain_{};
+    float roomMix_{}, targetRoom_{};
     float currentTrim_{}, targetTrim_{};
     float previous_{}, dc_{}, dcPole_;
     Analysis analysis_{};

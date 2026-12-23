@@ -16,10 +16,10 @@
 namespace {
 using namespace mono;
 using Arg = std::wstring_view;
-constexpr const char* names[]{"Reference Mono", "Spectral Encoding", "Head Shadow"};
+constexpr const char* names[]{"Reference Mono", "Spectral Encoding", "Head Shadow", "Stanza"};
 
 void help() {
-    std::cout << R"(MonoSpace 0.2 | Audio dal vivo e WAV per Windows 11
+    std::cout << R"(MonoSpace 0.3 | Audio dal vivo e WAV per Windows 11
   MonoSpace                         Apre la finestra con Attiva elaborazione
   MonoSpace check-live              Verifica le uscite senza acquisire audio
   MonoSpace demo [opzioni]
@@ -29,7 +29,7 @@ void help() {
   MonoSpace check
 
   --ear left|right                  Orecchio attivo (left)
-  --mode reference|spectral|shadow   Algoritmo iniziale (reference)
+  --mode reference|spectral|shadow|room  Algoritmo iniziale (reference)
   --volume 0..1                     Volume lineare (0.5)
   --intensity 0..1                  Intensita' della firma (1)
   --match                           Pareggia RMS con sola attenuazione
@@ -58,13 +58,13 @@ void listen(const Clip& clip, Settings settings, bool silentCheck) {
     std::atomic<Request> cmd{static_cast<Request>(settings.mode)};
     std::jthread keyboard;
     if (!silentCheck && _isatty(_fileno(stdin))) {
-        std::cout << "1 Reference Mono   2 Spectral Encoding   3 Head Shadow   Esc Ferma\n" << std::flush;
+        std::cout << "1 Reference Mono   2 Spectral Encoding   3 Head Shadow   4 Stanza   Esc Ferma\n" << std::flush;
         keyboard = std::jthread([&](std::stop_token stop) {
             while (!stop.stop_requested()) {
                 if (_kbhit()) {
                     const int key = _getch();
                     if (key == 27) { cmd.store(Request::stop); return; }
-                    if (key >= '1' && key <= '3') {
+                    if (key >= '1' && key <= '4') {
                         cmd.store(static_cast<Request>(key - '1'));
                         std::cout << names[key - '1'] << '\n' << std::flush;
                     }
@@ -132,6 +132,7 @@ int wmain(int argc, wchar_t** argv) try {
         else if (option == L"--mode" && value == L"reference") settings.mode = Mode::reference;
         else if (option == L"--mode" && value == L"spectral") settings.mode = Mode::spectral;
         else if (option == L"--mode" && value == L"shadow") settings.mode = Mode::shadow;
+        else if (option == L"--mode" && value == L"room") settings.mode = Mode::room;
         else throw std::invalid_argument("Opzione o valore non valido. Usa --help.");
     }
     auto clip = builtIn ? demo() : readWav(argv[2]);

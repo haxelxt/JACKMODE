@@ -1,6 +1,14 @@
 # MonoSpace · JACKMODE
 
-Prototipo nativo Windows 11 x64 per ascoltare una sorgente stereo da un solo lato. La versione 0.2 aggiunge una modalità dal vivo sperimentale alla demo e ai WAV. L'eseguibile funziona offline da solo, senza installare librerie, programmi audio o driver.
+Prototipo nativo Windows 11 x64 per ascoltare una sorgente stereo da un solo lato. La versione 0.3 aggiunge **4 · Stanza** per audio dal vivo, demo e WAV. L'eseguibile funziona offline da solo, senza installare librerie, programmi audio o driver.
+
+## Confronto tra Reference Mono e Stanza
+
+Stanza simula le prime riflessioni di due diffusori in una stanza. Il suono diretto e le riflessioni escono dall'unico lato scelto. L'impressione che il suono provenga da fuori della testa è da verificare.
+
+1. Avvia la riproduzione a volume basso seguendo le istruzioni qui sotto. Scegli un passaggio breve con una voce in primo piano e poco riverbero.
+2. Ripeti lo stesso passaggio con **1 · Reference Mono** e **4 · Stanza** a volume percepito simile. Puoi cambiare modalità durante l'ascolto. Dal vivo il pareggio RMS è disattivato. Per regolare il volume di MonoSpace premi prima **Ferma**.
+3. Se possibile fai cambiare modalità a un'altra persona senza conoscere l'ordine. Dopo ogni ascolto indica dove sembra trovarsi la voce (all'orecchio, dentro la testa o fuori dalla testa) e a quale distanza. Annota a parte eventuali cambiamenti di timbro, eco o volume. Se senti solo più eco e la voce resta all'orecchio, l'esito per la percezione di spazio resta negativo.
 
 ## Spotify e altre app in modalità dal vivo
 
@@ -19,7 +27,7 @@ La modalità elabora in memoria tutto il mix dell'uscita scelta, comprese eventu
 1. Controlla in Windows che l'uscita multimediale predefinita siano le cuffie desiderate. Parti a volume basso. Le impostazioni mono di Windows, i miglioramenti audio o il dispositivo possono rimiscelare il segnale dopo MonoSpace.
 2. Avvia **MonoSpace.exe** con un doppio clic. La finestra parte con l'orecchio sinistro, Reference Mono e volume al 25%. Premi **Riproduci prova** per la demo locale.
 3. La demo ripete per tre volte una sequenza di nove secondi complessivi. Ogni terna presenta lo stesso suono a sinistra, al centro e a destra nel mix di ingresso. Tutti gli eventi sono inviati al solo canale scelto. L'ordine è noto, quindi questa prova non misura la localizzazione.
-4. Cambia tra **Reference Mono**, **Spectral Encoding** e **Head Shadow** durante la riproduzione. Nel primo caso ascolti il downmix con protezione dalle cancellazioni. Il secondo attenua una banda attorno a 3,2 kHz sul lato opposto. Il terzo ne attenua soprattutto le alte frequenze. Prova anche **Pareggia il livello RMS** prima di avviare. Può rallentare la preparazione e non garantisce la stessa sonorità percepita.
+4. Cambia modalità durante la riproduzione. **Reference Mono** miscela i canali con protezione dalle cancellazioni. **Spectral Encoding** attenua una banda attorno a 3,2 kHz sul lato opposto. **Head Shadow** ne attenua soprattutto le alte frequenze. **Stanza** aggiunge riflessioni anche ai suoni centrali. Prova anche **Pareggia RMS** prima di avviare. Può rallentare la preparazione e non garantisce la stessa sonorità percepita.
 5. Con **Apri WAV** scegli un brano locale. Usa **Ferma** per cambiare file, orecchio o volume. Con Tab e frecce puoi muoverti fra i comandi. Chiudendo la finestra termini il programma. Nessuna impostazione di sistema viene modificata.
 
 Il limitatore digitale non garantisce un livello acustico sicuro. La percezione spaziale è sperimentale. MonoSpace non è un dispositivo medico e non ricostruisce l'udito binaurale. L'app non usa il microfono e non salva il contenuto ascoltato. Soltanto i comandi espliciti di esportazione scrivono WAV.
@@ -33,9 +41,10 @@ Dalla cartella dell'eseguibile, per creare un esempio stereo o elaborare un WAV 
 .\MonoSpace.exe render esempio.wav riferimento.wav --ear left --mode reference --match
 .\MonoSpace.exe render esempio.wav spettro.wav --ear left --mode spectral --match
 .\MonoSpace.exe render esempio.wav ombra.wav --ear left --mode shadow --match
+.\MonoSpace.exe render esempio.wav stanza.wav --ear left --mode room --match
 ```
 
-Per riprodurre da terminale, i tasti 1, 2 e 3 cambiano algoritmo. Esc ferma l'ascolto. Il volume iniziale da riga di comando è 0,5 e si può ridurre con --volume. Il comando check invia solo silenzio per 250 ms a ciascuna frequenza di campionamento.
+Per riprodurre da terminale, i tasti da 1 a 4 cambiano algoritmo. Esc ferma l'ascolto. Il volume iniziale da riga di comando è 0,5 e si può ridurre con --volume. Il comando check invia solo silenzio per 250 ms a ciascuna frequenza di campionamento.
 
 ```powershell
 .\MonoSpace.exe --help

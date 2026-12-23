@@ -1,8 +1,20 @@
 # Verification record and next experiments
 
+## 0.3 Stanza · 2026-12-23
+
+Release x64 passed 13/13 tests. At 44.1 and 48 kHz, the room test checks direct onset, five delayed arrivals per input, decay, centered input, zero intensity and switching with recent history. Routing, cancellation, block splitting, RMS matching and CLI export cover all four modes. The hidden dialog starts a simulated live session in Stanza and switches to Reference and back. The separate check-live command initialized LC34G55T and PRO X 2 LIGHTSPEED without streaming. No listening result for Stanza yet.
+
+On the 128-frame benchmark Stanza took 4.35 µs on average at 44.1 kHz and 4.34 µs at 48 kHz. The p99 was 4.4 µs for each. These times measure DSP work only.
+
 ## 0.2 live prototype verification
 
 12/12 Release x64 tests passed. The added live_queue test runs synthetic audio at both rates through the bounded queue and DSP, including drift, overflow, starvation and reset. The dialog test declines then accepts activation using a test-only prompt handler and an in-memory source and sink. It checks channel isolation, the active status and stop command. No Spotify session, physical listening or live end-to-end delay was tested. The check-live command initialized the stereo LC34G55T loopback and PRO X 2 LIGHTSPEED render clients without starting either stream. No system volume changes. SHELL32 is now also imported to open Windows Settings.
+
+### First informal live listening report · 2026-12-23
+
+One listener tried Reference Mono, Spectral Encoding and Head Shadow with live audio. The sound remained clearly at the left ear with no reported sense of 3D space in any mode. This is a negative result for perceived externalization in this session. The report does not establish whether the listener could identify the original stereo pan. No blinded trials or physical output measurements were reported.
+
+For the next comparison, replay the same short passage at comparable perceived loudness. Ask where the sound seems to be (at the ear, inside the head or outside the head) before revealing the mode. Record perceived distance separately from any change in tone or level.
 
 ## 0.1 Windows run · 2026-12-23
 
@@ -50,4 +62,4 @@ No explicit DSP lookahead. CPU time per block was below the 5 ms target on this 
 
 Obtain consent. Start at a low comfortable level. Stop on discomfort. Separate feedback training from evaluation. Counterbalance algorithms and include arithmetic mono and protected Reference Mono. Randomize a balanced left/center/right set with no visible target, independent level variation, equal envelopes and held-out recordings. Include untrained participants or a pre-training baseline, retest on another day and log training exposure. Report results per listener and sound class.
 
-Record target, response, condition, seed, clip ID, reaction time and independent ratings for naturalness, fatigue, externalization and lateralization. Export CSV/JSON summaries without audio. Report a confusion matrix, accuracy with uncertainty against 1/3 chance and paired changes against mono. For known 360° targets use shortest circular error and front/back confusions. Do not equate label accuracy with real-world localization. Retain null results and track adverse effects. No participant tests have been run.
+Record target, response, condition, seed, clip ID, reaction time and independent ratings for naturalness, fatigue, externalization and lateralization. Export CSV/JSON summaries without audio. Report a confusion matrix, accuracy with uncertainty against 1/3 chance and paired changes against mono. For known 360° targets use shortest circular error and front/back confusions. Do not equate label accuracy with real-world localization. Retain null results and track adverse effects. This blinded protocol has yet to be run.

@@ -12,12 +12,25 @@ Engine consumes in-place float32 L/R frames at 44100 or 48000 Hz. One owner upda
 
 Reference Mono begins at (n + f)/2. A rescue weight is the product of two clamped linear ramps. Negative correlation from 0.60 to 0.95 in magnitude and cancellation index −2C/(N + F + 1e-12) from 0.75 to 0.98 enable a blend toward n/2. With exact sustained anti-phase, the output retains one attenuated input. This also applies to the experimental modes. Partial cancellation, local spectral nulls, level modulation and brief loss during changes remain possible. For the later perceptual experiment include an additional pure arithmetic sum control to isolate the effect of this safeguard.
 
-Each experimental signal adds D times intensity times a filtered difference to f before summation. The near path has no spectral cue. At full dominance and intensity the modified far channel is
+Spectral Encoding and Head Shadow add D times intensity times a filtered difference to f before summation. The near path has no spectral cue. At full dominance and intensity the modified far channel is
 
 - **Spectral Encoding** · 28% dry plus 72% second-order notch at 3200 Hz, Q 1.15. Coefficients are normalized with alpha = sin(w)/(2Q), w = 2πf0/sampleRate.
 - **Head Shadow** · 22% dry plus 78% one-pole low-pass with pole exp(−2π·1800/sampleRate). This is a fixed spectral approximation, without measured HRIR or directional geometry.
 
 Both filters keep running so switching does not reset state. Mode weights and trim slew by at most 1/(0.010·rate) per sample. Startup and finite-stream ending fades last about 10 ms each. Normal stop schedules an ending fade. Abrupt device failure may prevent it. An 8 Hz DC blocker precedes the 0.8 headroom multiplier, volume, fade-in, optional attenuation and ±0.95 sample clamp. The final fade cannot increase peaks. A hard clamp can distort transients. True-peak metering and loudness calibration are pending. Reference is a mono bypass of coloration. The unselected output is exactly zero in app buffers.
+
+## Stanza · early reflections
+
+The room experiment uses two virtual speaker paths and one receiver. The direct signal is the protected mono mix. Each reflected path removes a one-pole 220 Hz low-pass estimate, then applies 5.5 kHz one-pole damping. The far path input is scaled by one minus the cancellation rescue weight. Both input histories run continuously, including during other modes, to support live switches.
+
+| Input relative to selected ear | Delays in ms, rounded to the nearest sample |
+|---|---|
+| Near | 5.2, 10.7, 16.3, 24.9, 33.1 |
+| Far | 7.6, 12.8, 19.9, 28.2, 36.7 |
+
+Each path uses tap gains of 0.28, 0.20, 0.14, 0.10 and 0.08. At full intensity, add half the sum of the two reflected paths to 94% of the direct signal before DC removal and output protection. Zero intensity gives the direct mix with the selected trim. There is no feedback or added delay on the direct path. Finite renders keep the original duration and fade at the end, truncating any remaining reflections.
+
+The delays and gains are experimental presets. There is no measured room response, individual ear model or head tracking. Reflections also affect centered material and can introduce coloration or an audible echo. Judge perceived distance and externalization separately.
 
 ## Comparison
 

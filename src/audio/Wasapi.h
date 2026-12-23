@@ -3,7 +3,7 @@
 #include <atomic>
 
 namespace mono {
-enum class Request { reference, spectral, shadow, stop };
+enum class Request { reference, spectral, shadow, room, stop };
 struct PlaybackStats {
     unsigned bufferFrames;
     unsigned channels;
